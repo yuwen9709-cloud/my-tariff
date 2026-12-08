@@ -1,7 +1,10 @@
 /* 中国联通资费监控 · 全量数据版 前端逻辑（原生 JS，无依赖） */
 "use strict";
 
-const DATA = "./data/";
+// 数据走 jsDelivr CDN 加速（国内访问 github.io 慢）；本地预览时自动用本地 data/
+const DATA = (location.hostname === "localhost" || location.hostname === "127.0.0.1")
+  ? "./data/"
+  : "https://cdn.jsdelivr.net/gh/yuwen9709-cloud/my-tariff@main/data/";
 const cache = {};
 const FIELDS = {
   name:"业务名称", reportNo:"备案编号", codeType:"编码类型", feesStandard:"资费标准",
@@ -23,10 +26,11 @@ const fmt = n => Number(n||0).toLocaleString("zh-CN");
 function loadJson(file, nocache) {
   if (!nocache && cache[file]) return Promise.resolve(cache[file]);
   const ctrl = new AbortController();
-  const t = setTimeout(()=>ctrl.abort(), 20000);
+  const t = setTimeout(()=>ctrl.abort(), 60000);
   return fetch(DATA+file, {cache:"no-store", signal:ctrl.signal})
-    .then(r=>{ if(!r.ok) throw new Error("HTTP "+r.status); return r.json(); })
+    .then(r=>{ if(!r.ok) throw new Error(file+" 读取失败(HTTP "+r.status+")"); return r.json(); })
     .then(j=>{ cache[file]=j; return j; })
+    .catch(e=>{ if(e && e.name==="AbortError") throw new Error(file+" 加载超时(60秒)，国内访问 github.io 较慢，请把仓库数据改用 CDN 或换个网络重试"); throw e; })
     .finally(()=>clearTimeout(t));
 }
 function loadSection(sec) {
@@ -213,13 +217,15 @@ $("resetBtn").addEventListener("click",()=>{
 });
 $("refreshBtn").addEventListener("click",()=>{
   const b=$("refreshBtn"); b.textContent="刷新中…"; b.disabled=true;
-  cache["latest.json"]=undefined;
+  // 清空全部缓存，强制重新拉取所有数据文件
+  Object.keys(cache).forEach(k=>delete cache[k]);
   loadJson("latest.json",true).then(d=>{
     LATEST=d; SECTIONS=d.sections||[]; $("updateTime").textContent="更新 "+(d.updated||"—");
     renderOverview(d);
-    return loadSection($("fSection").value);
+    return loadSection($("fSection").value||"quanguo");
   }).then(items=>{CURRENT=items;applyFilter();renderCharts();})
-    .catch(e=>alert("刷新失败："+e.message)).finally(()=>{b.textContent="↻ 刷新";b.disabled=false;});
+    .catch(e=>alert("刷新失败："+e.message+"\n\n请检查 data 文件夹里的 JSON 文件是否都上传成功、文件名是否正确。"))
+    .finally(()=>{b.textContent="↻ 刷新";b.disabled=false;});
 });
 
 /* ---------- 可视化 ---------- */

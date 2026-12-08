@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<title>中国联通资费监控 · 全量数据一览</title>
+<meta name="description" content="中国联通全国及各省公开资费全量数据，支持检索、筛选、排序、可视化与变化追踪。">
+<link rel="stylesheet" href="./style.css?v=1">
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <div class="brand-mark">通</div>
+      <div class="brand-text">
+        <div class="brand-name">中国联通资费监控</div>
+        <div class="brand-sub">全量数据 · 全网与各省资费一览</div>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <span class="update-time" id="updateTime" title="数据快照更新时间">加载中…</span>
+      <button class="glass-btn" id="refreshBtn" title="强制刷新数据">↻ 刷新</button>
+      <button class="glass-btn" id="themeBtn" title="切换深色/浅色">深色</button>
+    </div>
+  </div>
+  <nav class="tabs" id="tabs">
+    <button class="tab active" data-view="overview">📊 数据总览</button>
+    <button class="tab" data-view="browse">🔍 资费检索</button>
+    <button class="tab" data-view="charts">📈 可视化</button>
+    <button class="tab" data-view="about">ℹ️ 关于</button>
+  </nav>
+</header>
+
+<main>
+  <!-- ============ 数据总览 ============ -->
+  <section id="view-overview" class="view active">
+    <div class="stat-grid">
+      <div class="stat-card"><div class="stat-num" id="stQuanguo">-</div><div class="stat-label">全网资费总数</div></div>
+      <div class="stat-card"><div class="stat-num" id="stProvSum">-</div><div class="stat-label">31省合计(去重)</div></div>
+      <div class="stat-card accent"><div class="stat-num" id="stOnsale">-</div><div class="stat-label">全国在售</div></div>
+      <div class="stat-card accent2"><div class="stat-num" id="stTotalAll">-</div><div class="stat-label">数据总条目</div></div>
+    </div>
+
+    <div class="panel">
+      <h2 class="panel-title">省份资费排行 <span class="panel-sub" id="provinceCount">共 0 个板块</span></h2>
+      <div class="hint">按该省收录的资费条目数排序，点击省份可直接查看其资费</div>
+      <div class="province-grid" id="provinceGrid"><div class="loading">加载中…</div></div>
+    </div>
+
+    <div class="panel">
+      <h2 class="panel-title">六大类别分布 <span class="panel-sub">当前选中板块</span></h2>
+      <div class="overview-chart-row">
+        <div class="donut-wrap"><div class="donut" id="distDonut"></div><div class="donut-center"><b id="distTotal">0</b><span>条目</span></div></div>
+        <div class="legend" id="distLegend"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 资费检索 ============ -->
+  <section id="view-browse" class="view">
+    <div class="panel filter-panel">
+      <div class="filter-row">
+        <label class="fld">板块
+          <select id="fSection" class="sel"><option value="quanguo">全网</option></select>
+        </label>
+        <label class="fld fld-grow">搜索
+          <input id="fSearch" class="inp" type="search" placeholder="业务名称关键词…">
+        </label>
+      </div>
+      <div class="filter-row">
+        <label class="fld">一级分类
+          <select id="fLevel1" class="sel"><option value="">全部</option></select>
+        </label>
+        <label class="fld">二级分类
+          <select id="fLevel2" class="sel"><option value="">全部</option></select>
+        </label>
+        <label class="fld">价格
+          <select id="fPrice" class="sel">
+            <option value="">全部</option>
+            <option value="0">0元</option>
+            <option value="1-30">1-30元</option>
+            <option value="30-100">30-100元</option>
+            <option value="100-200">100-200元</option>
+            <option value="200+">200元以上</option>
+          </select>
+        </label>
+      </div>
+      <div class="filter-row">
+        <span class="sort-tit">排序</span>
+        <button class="sort-btn active" data-sort="default">默认</button>
+        <button class="sort-btn" data-sort="price">按价格</button>
+        <button class="sort-btn" data-sort="title">按名称</button>
+        <button class="sort-btn" data-sort="dir">↓ 降序</button>
+        <label class="chk"><input type="checkbox" id="fSalesOnly"> 仅看在售</label>
+        <button class="reset-btn" id="resetBtn">重置</button>
+      </div>
+    </div>
+
+    <div class="result-bar">
+      <span id="resultCount">—</span>
+      <span class="hint" id="dataAge"></span>
+    </div>
+
+    <div class="card-list" id="cardList"><div class="loading">加载中…</div></div>
+    <div class="pager" id="pager"></div>
+  </section>
+
+  <!-- ============ 可视化 ============ -->
+  <section id="view-charts" class="view">
+    <div class="panel">
+      <h2 class="panel-title">可视化分析 <span class="panel-sub" id="chartScopeName">全网</span></h2>
+      <div class="filter-row">
+        <label class="fld">板块
+          <select id="cSection" class="sel"><option value="quanguo">全网</option></select>
+        </label>
+      </div>
+      <div class="charts-grid">
+        <div class="chart-box">
+          <h3>一级分类占比</h3>
+          <div class="hbar-wrap" id="chartLevel1"></div>
+        </div>
+        <div class="chart-box">
+          <h3>价格区间分布</h3>
+          <div class="vbar-wrap" id="chartPrice"></div>
+        </div>
+        <div class="chart-box full">
+          <h3>二级分类 TOP 15</h3>
+          <div class="hbar-wrap" id="chartLevel2"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 关于 ============ -->
+  <section id="view-about" class="view">
+    <div class="panel about">
+      <h2 class="panel-title">关于本页</h2>
+      <p>本页面展示中国联通官网公开的资费数据，由全量抓取脚本多维切分采集，力求覆盖全集。</p>
+      <ul>
+        <li><b>数据来源</b>：中国联通官网公开资费专区（zifeizhuanquwt）。</li>
+        <li><b>更新方式</b>：抓取脚本生成 JSON 数据文件，随 GitHub Pages 静态发布。</li>
+        <li><b>使用说明</b>：在「资费检索」中可按板块、分类、价格筛选；点击卡片查看完整详情。</li>
+        <li><b>免责声明</b>：数据可能有延迟或误差，办理业务请以营业厅 / 10010 官方信息为准。</li>
+      </ul>
+      <p class="foot">纯静态页面 · 原生 HTML/CSS/JS · 数据仅供个人学习参考</p>
+    </div>
+  </section>
+</main>
+
+<!-- 详情弹窗 -->
+<div class="modal-mask" id="modalMask">
+  <div class="modal">
+    <div class="modal-head"><h3 id="modalTitle">资费详情</h3><button id="modalClose">✕</button></div>
+    <div class="modal-body" id="modalBody"></div>
+  </div>
+</div>
+
+<script src="./app.js?v=1"></script>
+</body>
+</html>

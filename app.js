@@ -95,6 +95,8 @@ function initFilters(){
 
   $("fSearch").addEventListener("input",function(){PAGE=1;applyFilter();});
   $("fZero").addEventListener("change",function(){PAGE=1;applyFilter();});
+  $("fNameOnly").addEventListener("change",function(){PAGE=1;applyFilter();});
+  $("fHideStopped").addEventListener("change",function(){PAGE=1;applyFilter();});
   $("fLevel1").addEventListener("change",function(){PAGE=1;applyFilter();});
   $("fLevel2").addEventListener("change",function(){PAGE=1;applyFilter();});
   $("fSort").addEventListener("change",function(){PAGE=1;applyFilter();});
@@ -103,13 +105,21 @@ function initFilters(){
   });
   $("resetBtn").addEventListener("click",function(){
     $("fSearch").value="";$("fZero").checked=false;
+    $("fNameOnly").checked=false;$("fHideStopped").checked=false;
     $("fLevel1").value="";$("fLevel2").value="";$("fSort").value="recent";
     PAGE=1;applyFilter();
   });
-  $("prevPage").addEventListener("click",function(){if(PAGE>1){PAGE--;renderCards();}});
-  $("nextPage").addEventListener("click",function(){
-    if(PAGE<Math.ceil(VIEW.length/PAGE_SIZE)){PAGE++;renderCards();}
-  });
+  function gotoPage(p){
+    if(p<1||p>Math.ceil(VIEW.length/PAGE_SIZE)) return;
+    PAGE=p; renderCards();
+    // 翻页后滚到卡片区顶部，避免停留在上一页底部看不到新内容
+    var grid=$("cardGrid");
+    if(grid && grid.scrollIntoView) grid.scrollIntoView({behavior:"smooth",block:"start"});
+  }
+  $("prevPage").addEventListener("click",function(){gotoPage(PAGE-1);});
+  $("nextPage").addEventListener("click",function(){gotoPage(PAGE+1);});
+  $("prevPageBottom").addEventListener("click",function(){gotoPage(PAGE-1);});
+  $("nextPageBottom").addEventListener("click",function(){gotoPage(PAGE+1);});
 }
 function fillSelect(id,arr){
   var sel=$(id), keep=sel.value;
@@ -129,13 +139,19 @@ function isNew(fs){
 function applyFilter(){
   var kw=($("fSearch").value||"").trim().toLowerCase();
   var zero=$("fZero").checked;
+  var nameOnly=$("fNameOnly").checked;
+  var hideStopped=$("fHideStopped").checked;
   var l1=$("fLevel1").value, l2=$("fLevel2").value;
   var sort=$("fSort").value;
 
   VIEW=ALL.filter(function(x){
-    if(kw && (x.title||"").toLowerCase().indexOf(kw)<0
-       && JSON.stringify(x.detail||{}).toLowerCase().indexOf(kw)<0) return false;
+    if(kw){
+      // 只搜套餐名：仅匹配 title；否则标题 + 详情全文都搜
+      var hay = nameOnly ? (x.title||"") : ((x.title||"")+" "+JSON.stringify(x.detail||{}));
+      if(hay.toLowerCase().indexOf(kw)<0) return false;
+    }
     if(zero && !(x.feeNum===0)) return false;
+    if(hideStopped && (x.firstLevel||"").indexOf("停售")>=0) return false;
     if(l1 && x.firstLevel!==l1) return false;
     if(l2 && x.secondLevel!==l2) return false;
     return true;
@@ -170,6 +186,11 @@ function renderCards(){
   $("pageInfo").textContent=PAGE+" / "+pages;
   $("prevPage").disabled=(PAGE<=1);
   $("nextPage").disabled=(PAGE>=pages);
+  // 底部翻页同步（多页时才显示）
+  $("pageInfoBottom").textContent=PAGE+" / "+pages;
+  $("prevPageBottom").disabled=(PAGE<=1);
+  $("nextPageBottom").disabled=(PAGE>=pages);
+  $("bottomPager").hidden=(total<=PAGE_SIZE);
 
   var grid=$("cardGrid");
   if(!total){ grid.innerHTML='<div class="empty glass">没有符合条件的资费，试试调整筛选条件</div>'; return; }

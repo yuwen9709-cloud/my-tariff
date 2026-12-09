@@ -97,6 +97,18 @@
         <span class="toggle-text">仅 0 元</span>
       </label>
     </div>
+    <div class="filter-row filter-row-toggles">
+      <label class="toggle" title="搜索时只匹配套餐名称，避免详情里的无关词干扰">
+        <input type="checkbox" id="fNameOnly">
+        <span class="toggle-track"><span class="toggle-thumb"></span></span>
+        <span class="toggle-text">只搜套餐名</span>
+      </label>
+      <label class="toggle" title="隐藏已停售的业务">
+        <input type="checkbox" id="fHideStopped">
+        <span class="toggle-track"><span class="toggle-thumb"></span></span>
+        <span class="toggle-text">隐藏停售</span>
+      </label>
+    </div>
     <div class="filter-row filter-row-2">
       <select id="fLevel1">
         <option value="">全部一级分类</option>
@@ -129,6 +141,13 @@
       <span>正在加载江西资费数据…</span>
     </div>
   </section>
+
+  <!-- 底部翻页（看完一页直接翻，无需上滑） -->
+  <div class="bottom-pager glass" id="bottomPager" hidden>
+    <button id="prevPageBottom" class="page-btn" title="上一页">‹ 上一页</button>
+    <span id="pageInfoBottom">1 / 1</span>
+    <button id="nextPageBottom" class="page-btn" title="下一页">下一页 ›</button>
+  </div>
 
   <footer class="footer">
     <span>江西联通资费观测站 · 数据来自官方资费公示</span>

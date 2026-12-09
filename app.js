@@ -22,6 +22,7 @@ var VIEW = [];       // 筛选排序后的条目
 var PAGE = 1, PAGE_SIZE = 24;
 var LATEST = null;
 var cache = {};
+var VIEW_MODE = localStorage.getItem("tariff_view") || "list"; // list | card
 
 function $(id){ return document.getElementById(id); }
 function fmt(n){ return (n==null?0:Number(n)).toLocaleString("zh-CN"); }
@@ -120,6 +121,23 @@ function initFilters(){
   $("nextPage").addEventListener("click",function(){gotoPage(PAGE+1);});
   $("prevPageBottom").addEventListener("click",function(){gotoPage(PAGE-1);});
   $("nextPageBottom").addEventListener("click",function(){gotoPage(PAGE+1);});
+  // 视图切换
+  $("viewCard").addEventListener("click",function(){setViewMode("card");});
+  $("viewList").addEventListener("click",function(){setViewMode("list");});
+  applyViewMode();
+}
+function setViewMode(mode){
+  VIEW_MODE=mode;
+  localStorage.setItem("tariff_view",mode);
+  applyViewMode();
+  renderCards();
+}
+function applyViewMode(){
+  var isList=VIEW_MODE==="list";
+  $("viewList").classList.toggle("active",isList);
+  $("viewCard").classList.toggle("active",!isList);
+  $("cardGrid").classList.toggle("list-mode",isList);
+  $("listHead").hidden=!isList;
 }
 function fillSelect(id,arr){
   var sel=$(id), keep=sel.value;
@@ -195,14 +213,28 @@ function renderCards(){
   var grid=$("cardGrid");
   if(!total){ grid.innerHTML='<div class="empty glass">没有符合条件的资费，试试调整筛选条件</div>'; return; }
   var start=(PAGE-1)*PAGE_SIZE, slice=VIEW.slice(start,start+PAGE_SIZE);
+  var isList=VIEW_MODE==="list";
   grid.innerHTML=slice.map(function(x){
     var isZero=x.feeNum===0;
     var feeTxt=(x.fee&&String(x.fee).trim())?x.fee:(isZero?"0元":"—");
-    var tags="";
-    if(isNew(x.firstSeen)) tags+='<span class="tag new">NEW</span>';
-    if(isZero) tags+='<span class="tag zero">0元</span>';
-    if(x.firstLevel) tags+='<span class="tag l1">'+esc(x.firstLevel)+'</span>';
-    if(x.secondLevel) tags+='<span class="tag">'+esc(x.secondLevel)+'</span>';
+    var nameTags="",catTags="";
+    if(isNew(x.firstSeen)) nameTags+='<span class="tag new">NEW</span>';
+    if(isZero) nameTags+='<span class="tag zero">0元</span>';
+    if(x.firstLevel) catTags+='<span class="tag l1">'+esc(x.firstLevel)+'</span>';
+    if(x.secondLevel) catTags+='<span class="tag">'+esc(x.secondLevel)+'</span>';
+    if(isList){
+      var scope=String((x.detail||{}).useScope||"").replace(/\s+/g," ").trim();
+      var scopeHtml=scope?'<div class="tr-scope" title="'+esc(scope)+'"><span class="scope-tag">使用范围</span>'+esc(scope)+'</div>':'';
+      return '<div class="tariff-row glass" data-id="'+esc(x.id)+'">'+
+        '<div class="tr-name"><div class="tr-title">'+(nameTags||"")+esc(x.title||"未命名业务")+'</div>'+
+        '<div class="tr-summary">'+esc(summaryOf(x)||"—")+'</div>'+scopeHtml+'</div>'+
+        '<div class="tr-cat">'+(catTags||'<span class="tag">—</span>')+'</div>'+
+        '<div class="tr-date">'+(x.firstSeen||"—")+'</div>'+
+        '<div class="tr-fee'+(isZero?" zero":"")+'">'+esc(feeTxt)+'</div>'+
+        '<div class="tr-go">›</div>'+
+        '</div>';
+    }
+    var tags=nameTags+catTags;
     return '<div class="tariff-card glass" data-id="'+esc(x.id)+'">'+
       '<div class="tc-top"><div class="tc-title">'+esc(x.title||"未命名业务")+'</div>'+
       '<div class="tc-fee'+(isZero?" zero":"")+'">'+esc(feeTxt)+'</div></div>'+
@@ -211,7 +243,7 @@ function renderCards(){
       '<div class="tc-foot"><span>上架 '+(x.firstSeen||"—")+'</span><span>查看详情 →</span></div>'+
       '</div>';
   }).join("");
-  Array.prototype.forEach.call(grid.querySelectorAll(".tariff-card"),function(el){
+  Array.prototype.forEach.call(grid.querySelectorAll(isList?".tariff-row":".tariff-card"),function(el){
     el.addEventListener("click",function(){ openModal(el.getAttribute("data-id")); });
   });
 }

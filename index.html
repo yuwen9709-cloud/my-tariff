@@ -126,6 +126,10 @@
     </div>
     <div class="result-line">
       <span id="resultCount">加载中…</span>
+      <span class="view-switch" id="viewSwitch" title="切换展示方式">
+        <button id="viewCard" title="卡片视图">▦ 卡片</button>
+        <button id="viewList" class="active" title="列表视图">☰ 列表</button>
+      </span>
       <span class="page-ctrl">
         <button id="prevPage" class="page-btn" title="上一页">‹</button>
         <span id="pageInfo">1 / 1</span>
@@ -134,8 +138,11 @@
     </div>
   </section>
 
-  <!-- 资费列表 -->
-  <section class="cards" id="cardGrid">
+  <!-- 资费列表（列表式表头，仅列表视图显示） -->
+  <div class="list-head" id="listHead">
+    <span>业务名称 / 摘要</span><span>分类</span><span>上架</span><span class="th-fee">资费</span><span></span>
+  </div>
+  <section class="cards list-mode" id="cardGrid">
     <div class="loading glass" id="loadingBox">
       <div class="spinner"></div>
       <span>正在加载江西资费数据…</span>

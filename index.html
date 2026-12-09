@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>江西联通资费观测站</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<!-- 背景光晕 -->
+<div class="ambient ambient-1"></div>
+<div class="ambient ambient-2"></div>
+<div class="ambient ambient-3"></div>
+
+<div class="wrap">
+
+  <!-- 顶栏 -->
+  <header class="topbar glass">
+    <div class="brand">
+      <div class="logo-mark">IC</div>
+      <div class="brand-text">
+        <h1>江西联通资费观测站</h1>
+        <span class="subtitle">TARIFF OBSERVATORY · JIANGXI</span>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <span class="update-badge" id="updateTime">—</span>
+      <button class="btn btn-refresh" id="refreshBtn" title="触发 GitHub Actions 重新抓取真实数据">
+        <span class="btn-icon">⟳</span><span class="btn-label">抓取最新数据</span>
+      </button>
+      <button class="btn btn-icon-only" id="settingsBtn" title="设置 GitHub Token">⚙</button>
+    </div>
+  </header>
+
+  <!-- 变动横幅 -->
+  <section class="change-banner glass" id="changeBanner" hidden>
+    <div class="banner-head" id="bannerHead">
+      <span class="banner-icon">✦</span>
+      <div class="banner-title">
+        <strong>数据变动提醒</strong>
+        <span id="bannerFrom">—</span>
+      </div>
+      <div class="banner-summary" id="bannerSummary"></div>
+      <span class="banner-toggle" id="bannerToggle">▾</span>
+    </div>
+    <div class="banner-body" id="bannerBody" hidden>
+      <div class="change-col">
+        <h4><span class="dot dot-add"></span>新增 <em id="cntAdd">0</em></h4>
+        <ul id="listAdd"></ul>
+      </div>
+      <div class="change-col">
+        <h4><span class="dot dot-change"></span>改价 <em id="cntChange">0</em></h4>
+        <ul id="listChange"></ul>
+      </div>
+      <div class="change-col">
+        <h4><span class="dot dot-remove"></span>下架 <em id="cntRemove">0</em></h4>
+        <ul id="listRemove"></ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- 统计卡片 -->
+  <section class="stats" id="statsRow">
+    <div class="stat glass">
+      <div class="stat-label">资费总量</div>
+      <div class="stat-value" id="stTotal">—</div>
+      <div class="stat-foot">全部业务</div>
+    </div>
+    <div class="stat glass accent-cyan">
+      <div class="stat-label">在售业务</div>
+      <div class="stat-value" id="stOnsale">—</div>
+      <div class="stat-foot">当前可办理</div>
+    </div>
+    <div class="stat glass accent-violet">
+      <div class="stat-label">0 元业务</div>
+      <div class="stat-value" id="stZero">—</div>
+      <div class="stat-foot">免费 / 零元</div>
+    </div>
+    <div class="stat glass accent-pink">
+      <div class="stat-label">最近上架</div>
+      <div class="stat-value" id="stRecent">—</div>
+      <div class="stat-foot">首次发现</div>
+    </div>
+  </section>
+
+  <!-- 筛选区 -->
+  <section class="filters glass">
+    <div class="filter-row">
+      <div class="search-box">
+        <span class="search-icon">⌕</span>
+        <input type="text" id="fSearch" placeholder="搜索套餐名称 / 关键字…" autocomplete="off">
+        <button class="clear-btn" id="clearSearch" title="清空">×</button>
+      </div>
+      <label class="toggle" title="只看 0 元业务">
+        <input type="checkbox" id="fZero">
+        <span class="toggle-track"><span class="toggle-thumb"></span></span>
+        <span class="toggle-text">仅 0 元</span>
+      </label>
+    </div>
+    <div class="filter-row filter-row-2">
+      <select id="fLevel1">
+        <option value="">全部一级分类</option>
+      </select>
+      <select id="fLevel2">
+        <option value="">全部二级分类</option>
+      </select>
+      <select id="fSort">
+        <option value="recent">最新上架优先</option>
+        <option value="feeAsc">价格从低到高</option>
+        <option value="feeDesc">价格从高到低</option>
+        <option value="title">名称排序</option>
+      </select>
+      <button class="btn btn-ghost" id="resetBtn">重置</button>
+    </div>
+    <div class="result-line">
+      <span id="resultCount">加载中…</span>
+      <span class="page-ctrl">
+        <button id="prevPage" class="page-btn" title="上一页">‹</button>
+        <span id="pageInfo">1 / 1</span>
+        <button id="nextPage" class="page-btn" title="下一页">›</button>
+      </span>
+    </div>
+  </section>
+
+  <!-- 资费列表 -->
+  <section class="cards" id="cardGrid">
+    <div class="loading glass" id="loadingBox">
+      <div class="spinner"></div>
+      <span>正在加载江西资费数据…</span>
+    </div>
+  </section>
+
+  <footer class="footer">
+    <span>江西联通资费观测站 · 数据来自官方资费公示</span>
+    <span id="footerNote">点「抓取最新数据」可触发真实重新抓取</span>
+  </footer>
+</div>
+
+<!-- 详情弹窗 -->
+<div class="modal-mask" id="modalMask" hidden>
+  <div class="modal glass" id="modalBox">
+    <button class="modal-close" id="modalClose">×</button>
+    <div class="modal-head">
+      <h2 id="modalTitle">业务详情</h2>
+      <div class="modal-meta" id="modalMeta"></div>
+    </div>
+    <div class="modal-body" id="modalBody"></div>
+  </div>
+</div>
+
+<!-- 设置面板 -->
+<div class="modal-mask" id="settingsMask" hidden>
+  <div class="modal glass settings-modal">
+    <button class="modal-close" id="settingsClose">×</button>
+    <div class="modal-head">
+      <h2>抓取设置</h2>
+      <p class="hint">要启用「抓取最新数据」，需要配置一个 GitHub 访问令牌（Token）。</p>
+    </div>
+    <div class="modal-body">
+      <div class="setting-field">
+        <label>仓库所有者</label>
+        <input type="text" id="cfgOwner" placeholder="yuwen9709-cloud">
+      </div>
+      <div class="setting-field">
+        <label>仓库名</label>
+        <input type="text" id="cfgRepo" placeholder="my-tariff">
+      </div>
+      <div class="setting-field">
+        <label>GitHub Token</label>
+        <input type="password" id="cfgToken" placeholder="ghp_…">
+        <small>需要 repo 或 workflow 权限。令牌只保存在你本地浏览器，不会上传。</small>
+      </div>
+      <div class="setting-actions">
+        <button class="btn btn-ghost" id="settingsClear">清除</button>
+        <button class="btn btn-primary" id="settingsSave">保存设置</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 轻提示 -->
+<div id="toastBox"></div>
+
+<script src="app.js"></script>
+</body>
+</html>

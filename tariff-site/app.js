@@ -1,0 +1,344 @@
+/* ============ 江西联通资费观测站 · 交互逻辑（零依赖） ============ */
+(function(){
+"use strict";
+
+// 数据路径：本地预览走 ./data/，线上走 CDN（jsDelivr），保证国内速度
+var IS_LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+var DATA = IS_LOCAL ? "./data/" : "https://cdn.jsdelivr.net/gh/yuwen9709-cloud/my-tariff@main/data/";
+
+var ALL = [];        // 当前板块全部条目
+var VIEW = [];       // 筛选排序后的条目
+var PAGE = 1, PAGE_SIZE = 24;
+var LATEST = null;
+var cache = {};
+
+function $(id){ return document.getElementById(id); }
+function fmt(n){ return (n==null?0:Number(n)).toLocaleString("zh-CN"); }
+function esc(s){ return String(s==null?"":s).replace(/[&<>"]/g,function(c){
+  return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]; }); }
+
+var toastTimer=null;
+function toast(msg,type,ms){
+  var t=$("toastBox"); t.className="show "+(type||""); t.textContent=msg;
+  clearTimeout(toastTimer); toastTimer=setTimeout(function(){ t.className=""; }, ms||3200);
+}
+
+function loadJson(file, noCache){
+  if(cache[file] && !noCache) return Promise.resolve(cache[file]);
+  var ctrl=new AbortController();
+  var timer=setTimeout(function(){ctrl.abort();}, 60000);
+  var url = DATA + file + (noCache ? ("?t="+Date.now()) : "");
+  return fetch(url,{cache:"no-store",signal:ctrl.signal})
+    .then(function(r){ if(!r.ok) throw new Error(file+" 读取失败(HTTP "+r.status+")"); return r.json(); })
+    .then(function(j){ cache[file]=j; return j; })
+    .finally(function(){ clearTimeout(timer); });
+}
+
+/* ---------- 首屏加载 ---------- */
+function boot(){
+  loadJson("latest.json",true).then(function(l){
+    LATEST=l;
+    $("updateTime").textContent="更新 "+(l.updated||"—");
+    renderStats(l);
+    return loadJson("jiangxi.json");
+  }).then(function(d){
+    ALL=d.items||[];
+    initFilters();
+    applyFilter();
+    renderChange();
+  }).catch(function(e){
+    $("loadingBox").innerHTML='<div style="color:var(--red)">数据加载失败：'+esc(e.message)+
+      '<br><small style="color:var(--txt-mute)">请确认 data 文件夹已上传，或稍后重试</small></div>';
+    toast("数据加载失败："+e.message,"err",5000);
+  });
+}
+
+function renderStats(l){
+  $("stTotal").textContent=fmt(l.total);
+  $("stOnsale").textContent=fmt(l.onsale);
+  $("stZero").textContent=fmt(l.zero);
+  // 最近上架：取 latest 里可选字段，没有则显示"实时"
+  $("stRecent").textContent=l.recentDate||"实时";
+}
+
+/* ---------- 筛选器初始化 ---------- */
+function initFilters(){
+  var l1set={},l2set={};
+  ALL.forEach(function(x){
+    if(x.firstLevel) l1set[x.firstLevel]=1;
+    if(x.secondLevel) l2set[x.secondLevel]=1;
+  });
+  fillSelect("fLevel1",Object.keys(l1set).sort());
+  fillSelect("fLevel2",Object.keys(l2set).sort());
+
+  $("fSearch").addEventListener("input",function(){PAGE=1;applyFilter();});
+  $("fZero").addEventListener("change",function(){PAGE=1;applyFilter();});
+  $("fLevel1").addEventListener("change",function(){PAGE=1;applyFilter();});
+  $("fLevel2").addEventListener("change",function(){PAGE=1;applyFilter();});
+  $("fSort").addEventListener("change",function(){PAGE=1;applyFilter();});
+  $("clearSearch").addEventListener("click",function(){
+    $("fSearch").value="";PAGE=1;applyFilter();
+  });
+  $("resetBtn").addEventListener("click",function(){
+    $("fSearch").value="";$("fZero").checked=false;
+    $("fLevel1").value="";$("fLevel2").value="";$("fSort").value="recent";
+    PAGE=1;applyFilter();
+  });
+  $("prevPage").addEventListener("click",function(){if(PAGE>1){PAGE--;renderCards();}});
+  $("nextPage").addEventListener("click",function(){
+    if(PAGE<Math.ceil(VIEW.length/PAGE_SIZE)){PAGE++;renderCards();}
+  });
+}
+function fillSelect(id,arr){
+  var sel=$(id), keep=sel.value;
+  arr.forEach(function(v){
+    var o=document.createElement("option");o.value=v;o.textContent=v;sel.appendChild(o);
+  });
+  sel.value=keep;
+}
+
+/* ---------- 筛选 + 排序 ---------- */
+var NEW_DAYS=7; // 7 天内首次发现标记为 NEW
+function isNew(fs){
+  if(!fs) return false;
+  var d=new Date(fs+"T00:00:00"); if(isNaN(d)) return false;
+  return (Date.now()-d.getTime())/86400000 <= NEW_DAYS;
+}
+function applyFilter(){
+  var kw=($("fSearch").value||"").trim().toLowerCase();
+  var zero=$("fZero").checked;
+  var l1=$("fLevel1").value, l2=$("fLevel2").value;
+  var sort=$("fSort").value;
+
+  VIEW=ALL.filter(function(x){
+    if(kw && (x.title||"").toLowerCase().indexOf(kw)<0
+       && JSON.stringify(x.detail||{}).toLowerCase().indexOf(kw)<0) return false;
+    if(zero && !(x.feeNum===0)) return false;
+    if(l1 && x.firstLevel!==l1) return false;
+    if(l2 && x.secondLevel!==l2) return false;
+    return true;
+  });
+
+  VIEW.sort(function(a,b){
+    if(sort==="feeAsc") return (a.feeNum==null?1e9:a.feeNum)-(b.feeNum==null?1e9:b.feeNum);
+    if(sort==="feeDesc") return (b.feeNum==null?-1:b.feeNum)-(a.feeNum==null?-1:a.feeNum);
+    if(sort==="title") return (a.title||"").localeCompare(b.title||"","zh-CN");
+    // recent：首次发现日期倒序，日期相同按 id 稳定
+    var af=a.firstSeen||"", bf=b.firstSeen||"";
+    if(af!==bf) return af<bf?1:-1;
+    return String(a.id).localeCompare(String(b.id));
+  });
+
+  renderCards();
+}
+
+/* ---------- 卡片列表 ---------- */
+function summaryOf(x){
+  var d=x.detail||{}, parts=[];
+  if(d.commonData) parts.push("流量 "+d.commonData+(d.dataUnit||""));
+  if(d.minute) parts.push("语音 "+d.minute);
+  if(d.validPeriod) parts.push("有效期 "+d.validPeriod);
+  if(d.serviceContent) parts.push(String(d.serviceContent).replace(/\s+/g," ").slice(0,40));
+  return parts.join(" · ");
+}
+function renderCards(){
+  var total=VIEW.length, pages=Math.max(1,Math.ceil(total/PAGE_SIZE));
+  if(PAGE>pages) PAGE=pages;
+  $("resultCount").textContent="共 "+fmt(total)+" 条资费";
+  $("pageInfo").textContent=PAGE+" / "+pages;
+  $("prevPage").disabled=(PAGE<=1);
+  $("nextPage").disabled=(PAGE>=pages);
+
+  var grid=$("cardGrid");
+  if(!total){ grid.innerHTML='<div class="empty glass">没有符合条件的资费，试试调整筛选条件</div>'; return; }
+  var start=(PAGE-1)*PAGE_SIZE, slice=VIEW.slice(start,start+PAGE_SIZE);
+  grid.innerHTML=slice.map(function(x){
+    var isZero=x.feeNum===0;
+    var feeTxt=(x.fee&&String(x.fee).trim())?x.fee:(isZero?"0元":"—");
+    var tags="";
+    if(isNew(x.firstSeen)) tags+='<span class="tag new">NEW</span>';
+    if(isZero) tags+='<span class="tag zero">0元</span>';
+    if(x.firstLevel) tags+='<span class="tag l1">'+esc(x.firstLevel)+'</span>';
+    if(x.secondLevel) tags+='<span class="tag">'+esc(x.secondLevel)+'</span>';
+    return '<div class="tariff-card glass" data-id="'+esc(x.id)+'">'+
+      '<div class="tc-top"><div class="tc-title">'+esc(x.title||"未命名业务")+'</div>'+
+      '<div class="tc-fee'+(isZero?" zero":"")+'">'+esc(feeTxt)+'</div></div>'+
+      (tags?'<div class="tc-tags">'+tags+'</div>':'')+
+      '<div class="tc-summary">'+esc(summaryOf(x)||"点击查看详情")+'</div>'+
+      '<div class="tc-foot"><span>上架 '+(x.firstSeen||"—")+'</span><span>查看详情 →</span></div>'+
+      '</div>';
+  }).join("");
+  Array.prototype.forEach.call(grid.querySelectorAll(".tariff-card"),function(el){
+    el.addEventListener("click",function(){ openModal(el.getAttribute("data-id")); });
+  });
+}
+
+/* ---------- 详情弹窗 ---------- */
+var FIELD_LABELS={
+  name:"业务名称",reportNo:"备案编号",codeType:"业务类型",feesStandard:"资费标准",
+  feeUnit:"计费单位",minute:"语音",commonData:"流量",dataUnit:"流量单位",sms:"短信",
+  orientTraffic:"定向流量",iptv:"IPTV",broadBand:"宽带",extraFees:"其他费用",
+  serviceContent:"服务内容",useScope:"使用范围",validPeriod:"有效期",onlinePeriod:"办理期限",
+  saleChnl:"销售渠道",onDate:"上架日期",offDate:"下架日期",unsubscribe:"退订方式",
+  responsibility:"合约责任",otherNotes:"其他说明",firstLevelType:"一级分类",secondLevelType:"二级分类"
+};
+function openModal(id){
+  var x=ALL.find(function(a){return String(a.id)===String(id);}); if(!x) return;
+  $("modalTitle").textContent=x.title||"业务详情";
+  $("modalMeta").innerHTML='<span class="tag">'+(x.firstLevel||"—")+'</span>'+
+    (x.secondLevel?'<span class="tag">'+esc(x.secondLevel)+'</span>':'')+
+    '<span class="tag l1">'+(x.fee&&String(x.fee).trim()?esc(x.fee):"—")+'</span>';
+  var d=x.detail||{}, html="";
+  Object.keys(FIELD_LABELS).forEach(function(k){
+    if(d[k]!=null && String(d[k]).trim()!==""){
+      html+='<div class="detail-item"><div class="dk">'+FIELD_LABELS[k]+'</div>'+
+            '<div class="dv">'+esc(d[k])+'</div></div>';
+    }
+  });
+  if(!html) html='<div style="color:var(--txt-dim)">暂无详情信息</div>';
+  $("modalBody").innerHTML=html;
+  $("modalMask").hidden=false;
+}
+
+/* ---------- 变动横幅 ---------- */
+function renderChange(){
+  var d=cache["changes.json"];
+  if(!d){ loadJson("changes.json").then(renderChange).catch(function(){}); return; }
+  var s=d.summary||{};
+  var n=(s.added||0)+(s.removed||0)+(s.changed||0);
+  if(!n){ $("changeBanner").hidden=true; return; }
+  $("changeBanner").hidden=false;
+  $("bannerFrom").textContent="对比 "+(d.from||"上次抓取");
+  $("bannerSummary").innerHTML=
+    '<span class="bs-item bs-add">+'+fmt(s.added)+' 新增</span>'+
+    '<span class="bs-item bs-change">±'+fmt(s.changed)+' 改价</span>'+
+    '<span class="bs-item bs-remove">−'+fmt(s.removed)+' 下架</span>';
+  $("cntAdd").textContent=fmt(s.added);
+  $("cntChange").textContent=fmt(s.changed);
+  $("cntRemove").textContent=fmt(s.removed);
+  fillChangeList("listAdd",d.added||[],function(x){return '<b>'+esc(x.title)+'</b><span>'+esc(x.fee||"")+'</span>';});
+  fillChangeList("listChange",d.changed||[],function(x){
+    return '<b>'+esc(x.title)+'</b><span><span class="fee-old">'+esc(x.oldFee)+'</span> → <span class="fee-new">'+esc(x.newFee)+'</span></span>';
+  });
+  fillChangeList("listRemove",d.removed||[],function(x){return '<b>'+esc(x.title)+'</b><span>'+esc(x.fee||"")+'</span>';});
+}
+function fillChangeList(id,arr,fn){
+  var el=$(id);
+  el.innerHTML=arr.length?arr.map(function(x){return "<li>"+fn(x)+"</li>";}).join(""):"<li style='color:var(--txt-mute)'>无</li>";
+}
+
+/* ---------- 设置面板 ---------- */
+function loadCfg(){
+  try{
+    return {
+      owner:localStorage.getItem("tf_owner")||"yuwen9709-cloud",
+      repo:localStorage.getItem("tf_repo")||"my-tariff",
+      token:localStorage.getItem("tf_token")||""
+    };
+  }catch(e){ return {owner:"yuwen9709-cloud",repo:"my-tariff",token:""}; }
+}
+function openSettings(){
+  var c=loadCfg();
+  $("cfgOwner").value=c.owner; $("cfgRepo").value=c.repo; $("cfgToken").value=c.token;
+  $("settingsMask").hidden=false;
+}
+
+/* ---------- 真刷新：触发 Actions + 轮询等待 ---------- */
+function triggerFetch(){
+  var c=loadCfg();
+  if(!c.token){ toast("请先在 ⚙ 设置里填写 GitHub Token","err"); openSettings(); return; }
+  var b=$("refreshBtn"); b.disabled=true; b.classList.add("loading");
+  $("refreshBtn .btn-label") && ($("refreshBtn .btn-label").textContent="触发中…");
+  toast("正在触发 GitHub 抓取任务…","wait");
+
+  var url="https://api.github.com/repos/"+encodeURIComponent(c.owner)+"/"+encodeURIComponent(c.repo)+
+          "/actions/workflows/fetch.yml/dispatches";
+  fetch(url,{
+    method:"POST",
+    headers:{
+      "Authorization":"token "+c.token,
+      "Accept":"application/vnd.github+json",
+      "Content-Type":"application/json"
+    },
+    body:JSON.stringify({ref:"main"})
+  }).then(function(r){
+    if(r.status===204||r.ok) return true;
+    if(r.status===401) throw new Error("Token 无效或已过期");
+    if(r.status===403) throw new Error("Token 权限不足（需 workflow/repo 权限）");
+    if(r.status===404) throw new Error("仓库或 fetch.yml 不存在，请检查设置");
+    return r.text().then(function(t){throw new Error("触发失败("+r.status+"): "+t.slice(0,80));});
+  }).then(function(){
+    toast("已触发抓取！GitHub 正在重新抓数据，约 3-5 分钟…","wait",6000);
+    var before=(LATEST&&LATEST.updated)||"";
+    pollForUpdate(before,b);
+  }).catch(function(e){
+    b.disabled=false; b.classList.remove("loading");
+    $("refreshBtn .btn-label") && ($("refreshBtn .btn-label").textContent="抓取最新数据");
+    toast("触发失败："+e.message,"err",6000);
+  });
+}
+
+function pollForUpdate(before,btn){
+  var start=Date.now(), MAX=15*60*1000, INTERVAL=15000, ticks=0;
+  toast("等待抓取完成… 已等待 0 分钟（可继续使用页面）","wait",INTERVAL-1000);
+  var timer=setInterval(function(){
+    ticks++;
+    var mins=Math.floor((Date.now()-start)/60000);
+    if(Date.now()-start>MAX){
+      clearInterval(timer); resetBtn(btn);
+      toast("抓取仍在后台进行，请稍后点「检查更新」或手动刷新页面","err",6000);
+      return;
+    }
+    loadJson("latest.json",true).then(function(l){
+      if(l.updated && l.updated!==before){
+        clearInterval(timer);
+        // 抓取完成，重新加载数据
+        Promise.all([loadJson("jiangxi.json",true),loadJson("changes.json",true)]).then(function(res){
+          ALL=res[0].items||[]; LATEST=l; cache["changes.json"]=res[1];
+          $("updateTime").textContent="更新 "+(l.updated||"—");
+          renderStats(l); applyFilter(); renderChange(); resetBtn(btn);
+          var s=(l.changes)||{};
+          toast("✓ 抓取完成！新增 "+fmt(s.added)+" / 改价 "+fmt(s.changed)+" / 下架 "+fmt(s.removed),"ok",6000);
+        }).catch(function(){ resetBtn(btn); });
+      } else {
+        if(ticks%2===0) toast("抓取中… 已等待 "+mins+" 分钟","wait",INTERVAL-1000);
+      }
+    }).catch(function(){ /* 网络抖动，继续轮询 */ });
+  }, INTERVAL);
+}
+function resetBtn(btn){
+  btn.disabled=false; btn.classList.remove("loading");
+  var lb=$("refreshBtn .btn-label"); if(lb) lb.textContent="抓取最新数据";
+}
+
+/* ---------- 事件绑定 ---------- */
+$("refreshBtn").addEventListener("click",triggerFetch);
+$("settingsBtn").addEventListener("click",openSettings);
+$("settingsClose").addEventListener("click",function(){$("settingsMask").hidden=true;});
+$("settingsSave").addEventListener("click",function(){
+  try{
+    localStorage.setItem("tf_owner",$("cfgOwner").value.trim()||"yuwen9709-cloud");
+    localStorage.setItem("tf_repo",$("cfgRepo").value.trim()||"my-tariff");
+    localStorage.setItem("tf_token",$("cfgToken").value.trim());
+    $("settingsMask").hidden=true;
+    toast("设置已保存到本地","ok");
+  }catch(e){ toast("浏览器禁止保存设置","err"); }
+});
+$("settingsClear").addEventListener("click",function(){
+  $("cfgToken").value="";
+  try{ localStorage.removeItem("tf_token"); }catch(e){}
+  toast("Token 已清除","ok");
+});
+$("modalClose").addEventListener("click",function(){$("modalMask").hidden=true;});
+$("modalMask").addEventListener("click",function(e){
+  if(e.target===$("modalMask")) $("modalMask").hidden=true;
+});
+$("settingsMask").addEventListener("click",function(e){
+  if(e.target===$("settingsMask")) $("settingsMask").hidden=true;
+});
+document.addEventListener("keydown",function(e){
+  if(e.key==="Escape"){ $("modalMask").hidden=true; $("settingsMask").hidden=true; }
+});
+
+boot();
+})();

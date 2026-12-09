@@ -1,4 +1,15 @@
 /* ============ 江西联通资费观测站 · 浅色玻璃拟态 ============ */
+/* 思源黑体（Noto Sans SC）简体中文 · 免费商用（SIL OFL）· font-display:swap 不阻塞首屏 */
+@font-face{
+  font-family:"Noto Sans SC";
+  font-style:normal;font-weight:400;font-display:swap;
+  src:url("https://cdn.jsdelivr.net/npm/@fontsource/noto-sans-sc@5.2.6/files/noto-sans-sc-chinese-simplified-400-normal.woff2") format("woff2");
+}
+@font-face{
+  font-family:"Noto Sans SC";
+  font-style:normal;font-weight:700;font-display:swap;
+  src:url("https://cdn.jsdelivr.net/npm/@fontsource/noto-sans-sc@5.2.6/files/noto-sans-sc-chinese-simplified-700-normal.woff2") format("woff2");
+}
 :root{
   --bg:#eef1f7;
   --bg2:#e6eaf2;
@@ -24,7 +35,7 @@ html{scroll-behavior:smooth}
 body{
   background:var(--bg);
   color:var(--txt);
-  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  font-family:"Noto Sans SC",-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
   font-size:15px;
   line-height:1.6;
   min-height:100vh;

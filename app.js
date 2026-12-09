@@ -2,9 +2,20 @@
 (function(){
 "use strict";
 
-// 数据路径：本地预览走 ./data/，线上走 CDN（jsDelivr），保证国内速度
+// 数据源策略：优先 GitHub Pages 原站（pages build 后实时生效，?t= 绕缓存有效），
+// CDN 作为兜底（原站慢/失败时自动切换）。
+// 关键：jsDelivr 多节点缓存不同步，同一个 URL 可能返回新旧混杂的数据，
+//       会导致「data 更新了但页面显示旧时间」，因此原站优先。
 var IS_LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
-var DATA = IS_LOCAL ? "./data/" : "https://cdn.jsdelivr.net/gh/yuwen9709-cloud/my-tariff@main/data/";
+function sources(){
+  if(IS_LOCAL) return ["./data/"];
+  var c = loadCfg();
+  var owner = c.owner||"yuwen9709-cloud", repo = c.repo||"my-tariff";
+  return [
+    "https://"+owner+".github.io/"+repo+"/data/",                       // 原站：实时
+    "https://cdn.jsdelivr.net/gh/"+owner+"/"+repo+"@main/data/"          // CDN：兜底
+  ];
+}
 
 var ALL = [];        // 当前板块全部条目
 var VIEW = [];       // 筛选排序后的条目
@@ -25,12 +36,23 @@ function toast(msg,type,ms){
 
 function loadJson(file, noCache){
   if(cache[file] && !noCache) return Promise.resolve(cache[file]);
+  var bust = noCache ? ("?t="+Date.now()) : "";
+  var srcs = sources();
+  return trySources(file, bust, srcs, 0, null);
+}
+// 依次尝试数据源：原站成功就用原站；失败/超时才回退 CDN
+function trySources(file, bust, srcs, idx, lastErr){
+  if(idx>=srcs.length) return Promise.reject(lastErr||new Error(file+" 读取失败"));
   var ctrl=new AbortController();
   var timer=setTimeout(function(){ctrl.abort();}, 60000);
-  var url = DATA + file + (noCache ? ("?t="+Date.now()) : "");
+  var url = srcs[idx] + file + bust;
   return fetch(url,{cache:"no-store",signal:ctrl.signal})
-    .then(function(r){ if(!r.ok) throw new Error(file+" 读取失败(HTTP "+r.status+")"); return r.json(); })
+    .then(function(r){ if(!r.ok) throw new Error("HTTP "+r.status); return r.json(); })
     .then(function(j){ cache[file]=j; return j; })
+    .catch(function(e){
+      if(idx<srcs.length-1) console.warn("[数据源] "+srcs[idx]+" 失败("+e.message+")，切换备用源");
+      return trySources(file, bust, srcs, idx+1, e);
+    })
     .finally(function(){ clearTimeout(timer); });
 }
 

@@ -159,39 +159,20 @@ select option{background:#fff;color:var(--txt)}
 .page-btn:hover:not(:disabled){background:#fff;border-color:var(--cyan);color:var(--cyan)}
 .page-btn:disabled{opacity:.35;cursor:default}
 #pageInfo{font-variant-numeric:tabular-nums}
-/* 视图切换 */
-.view-switch{display:inline-flex;gap:2px;padding:3px;border-radius:10px;background:rgba(120,130,160,.1)}
-.view-switch button{border:0;background:transparent;border-radius:8px;padding:5px 11px;font-size:12.5px;color:var(--txt-dim);cursor:pointer;transition:.18s;font-family:inherit}
-.view-switch button:hover{color:var(--cyan)}
-.view-switch button.active{background:#fff;color:var(--cyan);font-weight:700;box-shadow:0 2px 7px rgba(60,70,110,.12)}
+/* 资费列表容器 */
+.cards{display:flex;flex-direction:column;gap:13px;min-height:200px}
 
-/* 资费卡片（更舒展） */
-.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:18px;min-height:200px}
-.tariff-card{padding:22px 24px;cursor:pointer;position:relative;overflow:hidden;transition:.22s;display:flex;flex-direction:column;gap:12px}
-.tariff-card::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:linear-gradient(180deg,var(--cyan),var(--violet));opacity:0;transition:.22s}
-.tariff-card:hover{transform:translateY(-3px);border-color:var(--cyan);background:#fff;box-shadow:0 12px 30px rgba(60,70,110,.14)}
-.tariff-card:hover::before{opacity:1}
-.tc-top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
-.tc-title{font-size:16px;font-weight:700;line-height:1.5;flex:1;color:var(--txt)}
-.tc-fee{font-size:22px;font-weight:800;color:var(--cyan);white-space:nowrap}
-.tc-fee.zero{color:var(--green)}
-.tc-tags{display:flex;gap:7px;flex-wrap:wrap}
-/* 角标标签：沿用小胶囊几何样式，保留原有配色 */
+/* 角标标签：小胶囊几何样式，保留原有配色 */
 .tag{font-size:11px;padding:2px 8px;border-radius:5px;background:rgba(120,130,160,.08);
   color:var(--txt-dim);font-weight:600;white-space:nowrap;line-height:1.6}
 .tag.new{background:rgba(192,86,156,.1);color:var(--pink)}
 .tag.zero{background:rgba(18,128,92,.1);color:var(--green)}
 .tag.l1{background:rgba(79,70,229,.09);color:var(--violet)}
-.tc-summary{font-size:13px;color:var(--txt-dim);line-height:1.75;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
-.tc-foot{font-size:11.5px;color:var(--txt-mute);margin-top:auto;padding-top:10px;border-top:1px solid var(--stroke);display:flex;justify-content:space-between}
-.loading{grid-column:1/-1;padding:64px 20px;display:flex;flex-direction:column;align-items:center;gap:18px;color:var(--txt-dim);font-size:14.5px}
+.loading{padding:64px 20px;display:flex;flex-direction:column;align-items:center;gap:18px;color:var(--txt-dim);font-size:14.5px}
 .spinner{width:38px;height:38px;border:3px solid var(--stroke);border-top-color:var(--cyan);border-radius:50%;animation:spin .8s linear infinite}
-.empty{grid-column:1/-1;padding:64px 20px;text-align:center;color:var(--txt-dim);font-size:14.5px}
+.empty{padding:64px 20px;text-align:center;color:var(--txt-dim);font-size:14.5px}
 
 /* ============ 列表视图 · 三段式卡片 ============ */
-.list-head[hidden]{display:none}
-.cards.list-mode{display:flex;flex-direction:column;gap:13px}
-.cards.list-mode .loading,.cards.list-mode .empty{grid-column:auto;width:100%}
 .tariff-row{cursor:pointer;position:relative;border-radius:var(--radius);overflow:hidden;
   background:var(--glass);border:1px solid var(--stroke);transition:.18s}
 .tariff-row::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:linear-gradient(180deg,var(--cyan),var(--violet));opacity:0;transition:.18s}
@@ -282,7 +263,6 @@ select option{background:#fff;color:var(--txt)}
 @media(max-width:480px){
   .wrap{padding:14px 12px 40px}
   .stat-value{font-size:30px}
-  .cards{grid-template-columns:1fr}
   .tr-head-title{font-size:14px}
   .tr-fee{font-size:17px}
 }

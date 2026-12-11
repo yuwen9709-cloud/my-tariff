@@ -137,7 +137,7 @@ function applyViewMode(){
   $("viewList").classList.toggle("active",isList);
   $("viewCard").classList.toggle("active",!isList);
   $("cardGrid").classList.toggle("list-mode",isList);
-  $("listHead").hidden=!isList;
+  $("listHead").hidden=true; // 三段式卡片自带分段，无需顶部表头
 }
 function fillSelect(id,arr){
   var sel=$(id), keep=sel.value;
@@ -189,6 +189,13 @@ function applyFilter(){
 }
 
 /* ---------- 卡片列表 ---------- */
+// 判断属性是否为空值（0 / 0GB / 0MB / 0条 等），这类胶囊不展示
+function isZeroVal(v){
+  if(v==null) return true;
+  var s=String(v).trim();
+  if(!s) return true;
+  return /^0(?:\.0+)?\s*[A-Za-z\u4e00-\u9fa5]*$/.test(s);
+}
 function summaryOf(x, withValid){
   var d=x.detail||{}, parts=[];
   if(d.commonData) parts.push("流量 "+d.commonData+(d.dataUnit||""));
@@ -223,15 +230,32 @@ function renderCards(){
     if(x.firstLevel) catTags+='<span class="tag l1">'+esc(x.firstLevel)+'</span>';
     if(x.secondLevel) catTags+='<span class="tag">'+esc(x.secondLevel)+'</span>';
     if(isList){
-      var scope=String((x.detail||{}).useScope||"").replace(/\s+/g," ").trim();
-      var scopeHtml=scope?'<div class="tr-scope" title="'+esc(scope)+'"><span class="scope-tag">使用范围</span>'+esc(scope)+'</div>':'';
-      return '<div class="tariff-row glass" data-id="'+esc(x.id)+'">'+
-        '<div class="tr-name"><div class="tr-title">'+(nameTags||"")+esc(x.title||"未命名业务")+'</div>'+
-        '<div class="tr-summary">'+esc(summaryOf(x,false)||"—")+'</div>'+scopeHtml+'</div>'+
-        '<div class="tr-cat">'+(catTags||'<span class="tag">—</span>')+'</div>'+
-        '<div class="tr-date">'+(x.firstSeen||"—")+'</div>'+
-        '<div class="tr-fee'+(isZero?" zero":"")+'">'+esc(feeTxt)+'</div>'+
-        '<div class="tr-go">›</div>'+
+      var d=x.detail||{};
+      var scope=String(d.useScope||"").replace(/\s+/g," ").trim();
+      // 摘要服务内容：方案B 中跟在胶囊后面的一行描述
+      var svc=String(d.serviceContent||"").replace(/\s+/g," ").trim();
+      // 属性胶囊：分类 + 流量/语音/短信；数值为 0 的不显示
+      var pills="";
+      if(x.firstLevel) pills+='<span class="pill l1">'+esc(x.firstLevel)+'</span>';
+      if(x.secondLevel) pills+='<span class="pill">'+esc(x.secondLevel)+'</span>';
+      if(d.commonData && !isZeroVal(d.commonData)) pills+='<span class="pill attr">流量 '+esc(String(d.commonData).trim()+(d.dataUnit||""))+'</span>';
+      if(d.minute && !isZeroVal(d.minute)) pills+='<span class="pill attr">语音 '+esc(d.minute)+'</span>';
+      if(d.sms && !isZeroVal(d.sms)) pills+='<span class="pill attr">短信 '+esc(d.sms)+'</span>';
+      var head=(nameTags||"")+esc(x.title||"未命名业务");
+      return '<div class="tariff-row" data-id="'+esc(x.id)+'">'+
+        '<div class="tr-head">'+
+          '<div class="tr-head-title">'+head+'</div>'+
+          '<div class="tr-head-right"><span class="tr-fee'+(isZero?" zero":"")+'">'+esc(feeTxt)+'</span>'+
+          '<span class="tr-go">›</span></div>'+
+        '</div>'+
+        '<div class="tr-body">'+
+          '<div class="tr-body-main">'+
+            '<div class="tr-pills">'+(pills||'<span class="pill">基础业务</span>')+'</div>'+
+            (svc?'<span class="tr-desc" title="'+esc(svc)+'">'+esc(svc)+'</span>':'')+
+          '</div>'+
+          '<div class="tr-date">上架 '+(x.firstSeen||"—")+'</div>'+
+        '</div>'+
+        (scope?'<div class="tr-foot" title="'+esc(scope)+'"><span class="foot-label">使用范围</span>'+esc(scope)+'</div>':'')+
         '</div>';
     }
     var tags=nameTags+catTags;

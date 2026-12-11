@@ -189,11 +189,11 @@ function applyFilter(){
 }
 
 /* ---------- 卡片列表 ---------- */
-function summaryOf(x){
+function summaryOf(x, withValid){
   var d=x.detail||{}, parts=[];
   if(d.commonData) parts.push("流量 "+d.commonData+(d.dataUnit||""));
   if(d.minute) parts.push("语音 "+d.minute);
-  if(d.validPeriod) parts.push("有效期 "+d.validPeriod);
+  if(withValid!==false && d.validPeriod) parts.push("有效期 "+d.validPeriod);
   if(d.serviceContent) parts.push(String(d.serviceContent).replace(/\s+/g," ").slice(0,40));
   return parts.join(" · ");
 }
@@ -227,7 +227,7 @@ function renderCards(){
       var scopeHtml=scope?'<div class="tr-scope" title="'+esc(scope)+'"><span class="scope-tag">使用范围</span>'+esc(scope)+'</div>':'';
       return '<div class="tariff-row glass" data-id="'+esc(x.id)+'">'+
         '<div class="tr-name"><div class="tr-title">'+(nameTags||"")+esc(x.title||"未命名业务")+'</div>'+
-        '<div class="tr-summary">'+esc(summaryOf(x)||"—")+'</div>'+scopeHtml+'</div>'+
+        '<div class="tr-summary">'+esc(summaryOf(x,false)||"—")+'</div>'+scopeHtml+'</div>'+
         '<div class="tr-cat">'+(catTags||'<span class="tag">—</span>')+'</div>'+
         '<div class="tr-date">'+(x.firstSeen||"—")+'</div>'+
         '<div class="tr-fee'+(isZero?" zero":"")+'">'+esc(feeTxt)+'</div>'+

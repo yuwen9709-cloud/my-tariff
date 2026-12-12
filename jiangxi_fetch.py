@@ -7,13 +7,16 @@
   1. 只抓江西（自动从官方 indexData 取江西 provCode/cityCode）；
   2. 每条业务记录 firstSeen（首次发现日期）：沿用旧快照、新业务写当天，
      优先采用官网 onDate，作为「最新上架」排序依据；
-  3. 抓取前后做 diff，生成 changes.json（新增/下架/改价），供前端顶部横幅提示。
+  3. 抓取前后做 diff，生成 changes.json（新增/下架/改价），供前端顶部横幅提示；
+     并把每次变动追加到 changes_history.json（滚动保留近 30 天），
+     供前端按「上次查看时间」聚合未读变动，避免被后续无变动抓取覆盖丢失。
 
 输出文件（均在 --out-dir 下）：
   jiangxi.json    {"scope","items":[{id,title,fee,firstSeen,feeNum,
                    firstLevel,secondLevel,detail}],"timestamp"}
   changes.json    {"updated","from","summary":{added,removed,changed},
-                   "added":[],"removed":[],"changed":[]}
+                   "added":[],"removed":[],"changed":[]}   —— 本次瞬时变动
+  changes_history.json  [{"updated","summary",added/removed/changed:[...]}, ...] —— 近30天变动历史
   latest.json     {"scope","name","total","onsale","updated","changes",...}
   jiangxi_snapshot.json  内部快照（id -> {title,fee,firstSeen}），勿删
 
@@ -46,6 +49,9 @@ HDRS = {
 PAGE_SIZE = 500
 PROV_NAME = "江西"
 FALLBACK = ("075", "750", "2")  # provCode, cityCode, tariffAttributes
+HISTORY_DAYS = 30          # 变动历史保留天数
+HISTORY_MAX_RECORDS = 120  # 变动历史最多条数（防止文件过大）
+HISTORY_DETAIL_LIMIT = 100 # 每条历史里各类变动明细最多保留条数
 
 FEE_SEGMENTS = [(0, 30), (30, 60), (60, 100), (100, 150), (150, 200),
                 (200, 300), (300, 500), (500, 999999)]
@@ -434,6 +440,31 @@ def main():
         "changed": [] if first_run else changed[:500],
     }
     save_json(os.path.join(out, "changes.json"), changes)
+
+    # ---- 变动历史：把每次抓取的变动追加成时间线，滚动保留近 30 天 ----
+    # 前端按「上次查看时间」聚合未读变动，避免被后续无变动抓取覆盖丢失。
+    hist_path = os.path.join(out, "changes_history.json")
+    history = read_json(hist_path, []) or []
+    if not isinstance(history, list):
+        history = []
+    history.append({
+        "updated": now,
+        "from": old_ts,
+        "summary": changes["summary"],
+        "added": added[:HISTORY_DETAIL_LIMIT],
+        "removed": removed[:HISTORY_DETAIL_LIMIT],
+        "changed": changed[:HISTORY_DETAIL_LIMIT],
+    })
+    # 按时间倒序，保留近 HISTORY_DAYS 天、最多 HISTORY_MAX_RECORDS 条
+    def _rec_time(r):
+        try:
+            return time.mktime(time.strptime(r.get("updated", ""), "%Y-%m-%d %H:%M:%S"))
+        except Exception:
+            return 0
+    history.sort(key=_rec_time, reverse=True)
+    cutoff = time.time() - HISTORY_DAYS * 86400
+    history = [r for r in history if _rec_time(r) >= cutoff][:HISTORY_MAX_RECORDS]
+    save_json(hist_path, history)
 
     onsale = sum(1 for x in items if x.get("firstLevel") != "停售套餐")
     zero = sum(1 for x in items if x.get("feeNum") == 0)

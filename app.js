@@ -263,15 +263,60 @@ function openModal(id){
   $("modalMask").hidden=false;
 }
 
-/* ---------- 变动横幅 ---------- */
+/* ---------- 变动横幅：按「上次查看时间」聚合未读变动 ---------- */
+var SEEN_KEY="tf_changes_seen";
+function seenTime(){ try{ return localStorage.getItem(SEEN_KEY)||""; }catch(e){ return ""; } }
+function markSeen(t){ try{ localStorage.setItem(SEEN_KEY,t||new Date().toISOString()); }catch(e){} }
+
 function renderChange(){
-  var d=cache["changes.json"];
-  if(!d){ loadJson("changes.json").then(renderChange).catch(function(){}); return; }
+  // 优先读变动历史；历史文件不存在时回退到本次 changes.json（兼容旧数据）
+  loadJson("changes_history.json").then(function(hist){
+    if(Array.isArray(hist) && hist.length){
+      renderFromHistory(hist);
+    } else {
+      renderFromSingle(cache["changes.json"]);
+    }
+  }).catch(function(){ renderFromSingle(cache["changes.json"]); });
+}
+
+function renderFromHistory(hist){
+  // hist 按 updated 倒序（脚本已排序）；每条含 updated / summary / added / removed / changed
+  var latest=hist[0].updated||"";
+  var seen=seenTime();
+  // 聚合 seen 之后的所有记录；首次访问取最近一条「有变动」的记录（跳过无变动轮次）
+  function hasChange(r){ var s=r.summary||{}; return (s.added||0)+(s.removed||0)+(s.changed||0)>0; }
+  var pending = seen
+    ? hist.filter(function(r){ return (r.updated||"")>seen; })
+    : hist.filter(hasChange).slice(0,1);
+  var agg={added:0,removed:0,changed:0};
+  var lists={added:[],removed:[],changed:[]};
+  pending.forEach(function(r){
+    var s=r.summary||{};
+    agg.added+=(s.added||0); agg.removed+=(s.removed||0); agg.changed+=(s.changed||0);
+    ["added","removed","changed"].forEach(function(k){
+      (r[k]||[]).forEach(function(it){ lists[k].push(it); });
+    });
+  });
+  // 明细按 id 去重并限量，避免历史累积导致列表过长
+  ["added","removed","changed"].forEach(function(k){
+    var m={}; lists[k].forEach(function(it){ m[it.id]=it; });
+    lists[k]=Object.keys(m).map(function(id){return m[id];}).slice(0,500);
+  });
+  showBanner(agg,lists,latest,pending.length,hist.length);
+}
+
+function renderFromSingle(d){
+  if(!d){ loadJson("changes.json").then(renderFromSingle).catch(function(){}); return; }
   var s=d.summary||{};
+  showBanner(s,{added:d.added||[],removed:d.removed||[],changed:d.changed||[]},
+             d.updated||"",1,1);
+}
+
+function showBanner(s,lists,latest,count,total){
   var n=(s.added||0)+(s.removed||0)+(s.changed||0);
   if(!n){ $("changeBanner").hidden=true; return; }
   $("changeBanner").hidden=false;
-  $("bannerFrom").textContent="对比 "+(d.from||"上次抓取");
+  $("bannerFrom").textContent="最近 "+count+" 次抓取 · 共 "+total+" 次记录";
   $("bannerSummary").innerHTML=
     '<span class="bs-item bs-add">+'+fmt(s.added)+' 新增</span>'+
     '<span class="bs-item bs-change">±'+fmt(s.changed)+' 改价</span>'+
@@ -279,11 +324,19 @@ function renderChange(){
   $("cntAdd").textContent=fmt(s.added);
   $("cntChange").textContent=fmt(s.changed);
   $("cntRemove").textContent=fmt(s.removed);
-  fillChangeList("listAdd",d.added||[],function(x){return '<b>'+esc(x.title)+'</b><span>'+esc(x.fee||"")+'</span>';});
-  fillChangeList("listChange",d.changed||[],function(x){
+  fillChangeList("listAdd",lists.added||[],function(x){return '<b>'+esc(x.title)+'</b><span>'+esc(x.fee||"")+'</span>';});
+  fillChangeList("listChange",lists.changed||[],function(x){
     return '<b>'+esc(x.title)+'</b><span><span class="fee-old">'+esc(x.oldFee)+'</span> → <span class="fee-new">'+esc(x.newFee)+'</span></span>';
   });
-  fillChangeList("listRemove",d.removed||[],function(x){return '<b>'+esc(x.title)+'</b><span>'+esc(x.fee||"")+'</span>';});
+  fillChangeList("listRemove",lists.removed||[],function(x){return '<b>'+esc(x.title)+'</b><span>'+esc(x.fee||"")+'</span>';});
+  // 记住本次横幅对应的最新时间，供「知道了」标记已读
+  $("changeBanner").setAttribute("data-latest",latest);
+}
+
+function ackChanges(){
+  markSeen($("changeBanner").getAttribute("data-latest")||"");
+  $("changeBanner").hidden=true;
+  toast("已标记已读，有新变动会再提醒","ok");
 }
 function fillChangeList(id,arr,fn){
   var el=$(id);
@@ -356,8 +409,8 @@ function pollForUpdate(before,btn){
       if(l.updated && l.updated!==before){
         clearInterval(timer);
         // 抓取完成，重新加载数据
-        Promise.all([loadJson("jiangxi.json",true),loadJson("changes.json",true)]).then(function(res){
-          ALL=res[0].items||[]; LATEST=l; cache["changes.json"]=res[1];
+        Promise.all([loadJson("jiangxi.json",true),loadJson("changes.json",true),loadJson("changes_history.json",true)]).then(function(res){
+          ALL=res[0].items||[]; LATEST=l; cache["changes.json"]=res[1]; cache["changes_history.json"]=res[2];
           $("updateTime").textContent="更新 "+(l.updated||"—");
           renderStats(l); applyFilter(); renderChange(); resetBtn(btn);
           var s=(l.changes)||{};
@@ -375,6 +428,12 @@ function resetBtn(btn){
 }
 
 /* ---------- 事件绑定 ---------- */
+$("bannerAck").addEventListener("click",function(e){ e.stopPropagation(); ackChanges(); });
+$("bannerHead").addEventListener("click",function(){
+  var body=$("bannerBody");
+  body.hidden=!body.hidden;
+  $("bannerToggle").classList.toggle("open",!body.hidden);
+});
 $("refreshBtn").addEventListener("click",triggerFetch);
 $("settingsBtn").addEventListener("click",openSettings);
 $("settingsClose").addEventListener("click",function(){$("settingsMask").hidden=true;});

@@ -101,6 +101,10 @@ body{
 .banner-summary{display:flex;gap:18px;margin-left:auto;flex-wrap:wrap}
 .banner-summary .bs-item{font-size:13.5px;font-weight:700}
 .bs-add{color:var(--green)}.bs-change{color:var(--amber)}.bs-remove{color:var(--red)}
+.banner-ack{border:1px solid var(--stroke-hi);background:rgba(255,255,255,.85);color:var(--txt-dim);
+  font-size:12.5px;font-weight:600;padding:6px 14px;border-radius:9px;cursor:pointer;
+  font-family:inherit;white-space:nowrap;transition:.2s;flex-shrink:0}
+.banner-ack:hover{background:var(--cyan);color:#fff;border-color:transparent}
 .banner-toggle{color:var(--txt-dim);font-size:15px;transition:.2s}
 .banner-toggle.open{transform:rotate(180deg)}
 .banner-body{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;padding:0 22px 20px;border-top:1px solid var(--stroke)}

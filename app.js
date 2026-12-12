@@ -247,6 +247,10 @@ var FIELD_LABELS={
 };
 // 这些字段顶部胶囊已有，或只是无意义数字代码，详情里不再重复展示
 var SKIP_FIELDS=["name","firstLevelType","secondLevelType"];
+// 数值字段 + 其单位字段合并显示：主字段有值（非0）才显示，单位并入主字段后单位字段本身跳过
+// 方案B：数值为 0 时整项隐藏
+var MERGE_UNITS={feesStandard:"feeUnit", commonData:"dataUnit"};
+var UNIT_FIELDS=["feeUnit","dataUnit"]; // 单位字段已被并入，不再单独显示
 // 长文本字段：用小标签 + 段落的紧凑排版；其余作为关键参数放一行
 var LONG_FIELDS=["serviceContent","useScope","validPeriod","onlinePeriod",
                  "responsibility","otherNotes","unsubscribe","saleChnl"];
@@ -266,10 +270,18 @@ function openModal(id){
     '<span class="tag l1">'+(x.fee&&String(x.fee).trim()?esc(x.fee):"—")+'</span>';
   var d=x.detail||{}, quick=[], longs=[];
   Object.keys(FIELD_LABELS).forEach(function(k){
-    if(SKIP_FIELDS.indexOf(k)>=0) return; // 跳过标题/分类代码等重复字段
+    if(SKIP_FIELDS.indexOf(k)>=0) return;   // 跳过标题/分类代码等重复字段
+    if(UNIT_FIELDS.indexOf(k)>=0) return;   // 单位字段已并入主字段，不单独显示
     var raw=d[k];
-    if(isEmptyDetail(raw)) return; // 隐藏 0/无 值字段
+    if(isEmptyDetail(raw)) return;          // 隐藏 0/无 值字段（方案B：0 值整项隐藏）
     var val=String(raw).replace(/\s+/g," ").trim();
+    // 合并单位：主字段有值时，把对应单位拼在数值后面
+    if(MERGE_UNITS[k]){
+      var unit=d[MERGE_UNITS[k]];
+      if(unit && String(unit).trim() && !isEmptyDetail(unit)){
+        val=val+" "+String(unit).replace(/\s+/g," ").trim();
+      }
+    }
     if(LONG_FIELDS.indexOf(k)>=0) longs.push({k:k,val:val});
     else quick.push({k:k,val:val});
   });

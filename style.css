@@ -221,16 +221,27 @@ select option{background:#fff;color:var(--txt)}
 /* 弹窗 */
 .modal-mask{position:fixed;inset:0;background:rgba(40,45,70,.4);backdrop-filter:blur(6px);z-index:50;display:flex;align-items:center;justify-content:center;padding:20px;animation:fadeIn .2s}
 @keyframes fadeIn{from{opacity:0}to{opacity:1}}
-.modal{width:min(680px,100%);max-height:85vh;display:flex;flex-direction:column;position:relative;padding:28px;border-radius:20px;background:rgba(255,255,255,.96)}
+.modal{width:min(860px,100%);max-height:92vh;display:flex;flex-direction:column;position:relative;padding:26px 30px;border-radius:20px;background:rgba(255,255,255,.97)}
 .modal-close{position:absolute;top:16px;right:18px;background:none;border:none;color:var(--txt-dim);font-size:28px;cursor:pointer;line-height:1}
 .modal-close:hover{color:var(--txt)}
-.modal-head{margin-bottom:20px;padding-right:32px}
-.modal-head h2{font-size:21px;margin-bottom:10px;line-height:1.45;color:var(--txt)}
+.modal-head{margin-bottom:16px;padding-right:36px}
+.modal-head h2{font-size:20px;margin-bottom:9px;line-height:1.45;color:var(--txt)}
 .modal-meta{display:flex;gap:8px;flex-wrap:wrap}
-.modal-body{overflow:auto;padding-right:6px}
-.detail-item{display:grid;grid-template-columns:120px 1fr;gap:16px;padding:13px 0;border-bottom:1px solid var(--stroke);font-size:14px}
-.detail-item .dk{color:var(--txt-mute);font-size:13px}
-.detail-item .dv{color:var(--txt);line-height:1.7;word-break:break-word}
+.modal-body{overflow:auto;padding-right:8px}
+/* 关键参数：一行多个，紧凑排列 */
+.dm-quick{display:flex;gap:10px 22px;flex-wrap:wrap;background:rgba(120,130,160,.055);border-radius:11px;
+  padding:13px 17px;margin-bottom:18px}
+.dm-q{font-size:13px;color:var(--txt-dim);white-space:nowrap}
+.dm-q b{color:var(--txt);margin-left:7px;font-weight:600}
+/* 长文本段：小标签 + 段落 */
+.dm-sec{margin-bottom:15px}
+.dm-sec:last-of-type{margin-bottom:0}
+.dm-lb{display:inline-block;font-size:11px;font-weight:700;color:var(--violet);
+  background:rgba(124,92,214,.1);border:1px solid rgba(124,92,214,.2);
+  border-radius:5px;padding:2px 8px;margin-bottom:7px}
+.dm-txt{font-size:13.5px;line-height:1.75;color:#41506c;word-break:break-word}
+.dm-foot{margin-top:16px;padding-top:12px;border-top:1px dashed var(--stroke-hi);
+  font-size:12px;color:var(--txt-mute);display:flex;justify-content:space-between;gap:12px}
 .settings-modal{width:min(480px,100%)}
 .hint{font-size:13px;color:var(--txt-dim);margin-top:8px}
 .setting-field{margin-bottom:18px}

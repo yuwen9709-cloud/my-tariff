@@ -243,22 +243,51 @@ var FIELD_LABELS={
   orientTraffic:"定向流量",iptv:"IPTV",broadBand:"宽带",extraFees:"其他费用",
   serviceContent:"服务内容",useScope:"使用范围",validPeriod:"有效期",onlinePeriod:"办理期限",
   saleChnl:"销售渠道",onDate:"上架日期",offDate:"下架日期",unsubscribe:"退订方式",
-  responsibility:"合约责任",otherNotes:"其他说明",firstLevelType:"一级分类",secondLevelType:"二级分类"
+  responsibility:"合约责任",otherNotes:"其他说明"
 };
+// 这些字段顶部胶囊已有，或只是无意义数字代码，详情里不再重复展示
+var SKIP_FIELDS=["name","firstLevelType","secondLevelType"];
+// 长文本字段：用小标签 + 段落的紧凑排版；其余作为关键参数放一行
+var LONG_FIELDS=["serviceContent","useScope","validPeriod","onlinePeriod",
+                 "responsibility","otherNotes","unsubscribe","saleChnl"];
+// 判断是否为「空/无意义」值：空串、0、无、-、无限制 等
+function isEmptyDetail(v){
+  if(v==null) return true;
+  var s=String(v).trim();
+  if(!s) return true;
+  if(/^(0|0\.0*|无|无限制|-|——?|不限|暂无|N\/A|null)$/i.test(s)) return true;
+  return false;
+}
 function openModal(id){
   var x=ALL.find(function(a){return String(a.id)===String(id);}); if(!x) return;
   $("modalTitle").textContent=x.title||"业务详情";
   $("modalMeta").innerHTML='<span class="tag">'+(x.firstLevel||"—")+'</span>'+
     (x.secondLevel?'<span class="tag">'+esc(x.secondLevel)+'</span>':'')+
     '<span class="tag l1">'+(x.fee&&String(x.fee).trim()?esc(x.fee):"—")+'</span>';
-  var d=x.detail||{}, html="";
+  var d=x.detail||{}, quick=[], longs=[];
   Object.keys(FIELD_LABELS).forEach(function(k){
-    if(d[k]!=null && String(d[k]).trim()!==""){
-      html+='<div class="detail-item"><div class="dk">'+FIELD_LABELS[k]+'</div>'+
-            '<div class="dv">'+esc(d[k])+'</div></div>';
-    }
+    if(SKIP_FIELDS.indexOf(k)>=0) return; // 跳过标题/分类代码等重复字段
+    var raw=d[k];
+    if(isEmptyDetail(raw)) return; // 隐藏 0/无 值字段
+    var val=String(raw).replace(/\s+/g," ").trim();
+    if(LONG_FIELDS.indexOf(k)>=0) longs.push({k:k,val:val});
+    else quick.push({k:k,val:val});
+  });
+  var html="";
+  // 关键参数：一行多个，紧凑排列
+  if(quick.length){
+    html+='<div class="dm-quick">'+quick.map(function(o){
+      return '<span class="dm-q">'+esc(FIELD_LABELS[o.k])+'<b>'+esc(o.val)+'</b></span>';
+    }).join("")+'</div>';
+  }
+  // 长文本：小标签 + 段落
+  longs.forEach(function(o){
+    html+='<div class="dm-sec"><span class="dm-lb">'+esc(FIELD_LABELS[o.k])+'</span>'+
+          '<div class="dm-txt">'+esc(o.val)+'</div></div>';
   });
   if(!html) html='<div style="color:var(--txt-dim)">暂无详情信息</div>';
+  // 底部：上架时间 + 提示
+  html+='<div class="dm-foot"><span>上架 '+(x.firstSeen||"—")+' · 首次发现</span><span>点按空白处关闭</span></div>';
   $("modalBody").innerHTML=html;
   $("modalMask").hidden=false;
 }

@@ -86,29 +86,35 @@
 
   <!-- 筛选区 -->
   <section class="filters glass">
-    <div class="filter-row">
-      <div class="search-box">
-        <span class="search-icon">⌕</span>
-        <input type="text" id="fSearch" placeholder="搜索套餐名称 / 关键字…" autocomplete="off">
-        <button class="clear-btn" id="clearSearch" title="清空">×</button>
+    <!-- 搜索工具组：上排搜索+模式，下排三个开关，聚成一组 -->
+    <div class="tool-group" id="toolGroup">
+      <div class="tool-main">
+        <div class="search-box">
+          <span class="search-icon">⌕</span>
+          <input type="text" id="fSearch" placeholder="搜索套餐名称…" autocomplete="off">
+          <button class="clear-btn" id="clearSearch" title="清空">×</button>
+        </div>
+        <div class="txt-mode" id="segMode" role="group" title="切换搜索模式">
+          <button type="button" class="tm-item active" data-mode="fuzzy"><span class="tm-dot"></span>模糊</button>
+          <span class="tm-sep">/</span>
+          <button type="button" class="tm-item" data-mode="exact"><span class="tm-dot"></span>精确</button>
+        </div>
       </div>
-      <label class="toggle" title="只看 0 元业务">
-        <input type="checkbox" id="fZero">
-        <span class="toggle-track"><span class="toggle-thumb"></span></span>
-        <span class="toggle-text">仅 0 元</span>
-      </label>
-    </div>
-    <div class="filter-row filter-row-toggles">
-      <label class="toggle" title="搜索时只匹配套餐名称，避免详情里的无关词干扰">
-        <input type="checkbox" id="fNameOnly">
-        <span class="toggle-track"><span class="toggle-thumb"></span></span>
-        <span class="toggle-text">只搜套餐名</span>
-      </label>
-      <label class="toggle" title="隐藏已停售的业务">
-        <input type="checkbox" id="fHideStopped">
-        <span class="toggle-track"><span class="toggle-thumb"></span></span>
-        <span class="toggle-text">隐藏停售</span>
-      </label>
+      <div class="tool-switches txt-switches">
+        <label class="txt-toggle" title="只看 0 元业务">
+          <input type="checkbox" id="fZero">
+          <span class="xt-dot"></span><span class="xt-text">仅 0 元</span>
+        </label>
+        <label class="txt-toggle" title="搜索时只匹配套餐名称，避免详情里的无关词干扰">
+          <input type="checkbox" id="fNameOnly">
+          <span class="xt-dot"></span><span class="xt-text">只搜套餐名</span>
+        </label>
+        <label class="txt-toggle" title="隐藏已停售的业务">
+          <input type="checkbox" id="fHideStopped">
+          <span class="xt-dot"></span><span class="xt-text">隐藏停售</span>
+        </label>
+      </div>
+      <div class="exact-hint" id="exactHint" hidden>精确模式：金额（如「0元」）按真实资费精确匹配，其余关键词按完整词匹配。</div>
     </div>
     <div class="filter-row filter-row-2">
       <select id="fLevel1">

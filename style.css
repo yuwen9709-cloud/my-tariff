@@ -149,6 +149,37 @@ body{
 .filters{padding:18px 22px;margin-bottom:18px}
 .filter-row{display:flex;gap:12px;align-items:center;margin-bottom:13px}
 .filter-row-toggles{gap:26px;flex-wrap:wrap}
+
+/* 搜索工具组：搜索框 + 模式切换 + 三个开关聚成一组 */
+.tool-group{background:rgba(120,130,160,.06);border:1px solid var(--stroke);border-radius:14px;padding:14px 16px;margin-bottom:15px}
+.tool-main{display:flex;align-items:center;gap:14px;margin-bottom:13px;flex-wrap:wrap}
+.tool-main .search-box{flex:0 1 300px;width:300px}
+.tool-switches{display:flex;gap:26px;flex-wrap:wrap;align-items:center}
+.exact-hint{font-size:12.5px;color:var(--violet);background:rgba(79,70,229,.07);border:1px solid rgba(79,70,229,.16);
+  border-radius:9px;padding:9px 13px;margin-top:12px;line-height:1.6}
+.exact-hint[hidden]{display:none}
+/* 精确模式：搜索框边框变蓝提示 */
+.tool-group.is-exact .search-box{border-color:var(--cyan);box-shadow:0 0 0 3px rgba(79,70,229,.1)}
+
+/* 模糊 / 精确 文字+圆点切换（方案 C） */
+.txt-mode{display:inline-flex;align-items:center;gap:4px;flex-shrink:0}
+.tm-item{display:inline-flex;align-items:center;gap:6px;border:0;background:transparent;padding:5px 2px;
+  font-size:13px;color:var(--txt-dim);cursor:pointer;transition:.18s;font-family:inherit;white-space:nowrap}
+.tm-dot{width:6px;height:6px;border-radius:50%;background:#c2c8d6;transition:.18s}
+.tm-item:hover{color:var(--violet)}
+.tm-item.active{color:var(--violet);font-weight:800}
+.tm-item.active .tm-dot{background:var(--violet)}
+.tm-sep{color:#d5d9e4;font-size:12px;margin:0 3px}
+
+/* 三个筛选：文字+圆点（方案 C） */
+.txt-switches{gap:20px}
+.txt-toggle{display:inline-flex;align-items:center;gap:7px;cursor:pointer;user-select:none;white-space:nowrap;
+  font-size:13px;color:var(--txt-dim);padding:5px 2px;transition:.18s}
+.txt-toggle input{display:none}
+.xt-dot{width:6px;height:6px;border-radius:50%;background:#c2c8d6;transition:.18s}
+.txt-toggle:hover{color:var(--violet)}
+.txt-toggle input:checked~.xt-dot{background:var(--violet)}
+.txt-toggle input:checked~.xt-text{color:var(--violet);font-weight:700}
 .search-box{flex:1;display:flex;align-items:center;gap:11px;background:rgba(255,255,255,.85);border:1px solid var(--stroke);border-radius:11px;padding:0 15px;transition:.2s}
 .search-box:focus-within{border-color:var(--cyan);box-shadow:0 0 0 3px rgba(79,70,229,.1)}
 .search-icon{color:var(--txt-mute);font-size:22px}

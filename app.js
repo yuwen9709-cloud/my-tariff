@@ -94,6 +94,11 @@ function initFilters(){
   fillSelect("fLevel2",Object.keys(l2set).sort());
 
   $("fSearch").addEventListener("input",function(){PAGE=1;applyFilter();});
+  // 模糊 / 精确 文字切换
+  Array.prototype.forEach.call(document.querySelectorAll("#segMode .tm-item"),function(b){
+    b.addEventListener("click",function(){ setSearchMode(b.getAttribute("data-mode")); });
+  });
+  syncModeUI(); // 恢复上次的搜索模式
   $("fZero").addEventListener("change",function(){PAGE=1;applyFilter();});
   $("fNameOnly").addEventListener("change",function(){PAGE=1;applyFilter();});
   $("fHideStopped").addEventListener("change",function(){PAGE=1;applyFilter();});
@@ -107,6 +112,7 @@ function initFilters(){
     $("fSearch").value="";$("fZero").checked=false;
     $("fNameOnly").checked=false;$("fHideStopped").checked=false;
     $("fLevel1").value="";$("fLevel2").value="";$("fSort").value="recent";
+    setSearchMode("fuzzy"); // 重置搜索模式为模糊
     PAGE=1;applyFilter();
   });
   function gotoPage(p){
@@ -136,6 +142,56 @@ function isNew(fs){
   var d=new Date(fs+"T00:00:00"); if(isNaN(d)) return false;
   return (Date.now()-d.getTime())/86400000 <= NEW_DAYS;
 }
+
+/* ---------- 搜索模式：模糊 / 精确 ---------- */
+var SEARCH_MODE="fuzzy"; // fuzzy | exact，从 localStorage 恢复
+function setSearchMode(mode){
+  SEARCH_MODE=mode;
+  try{ localStorage.setItem("tf_search_mode",mode); }catch(e){}
+  syncModeUI();
+  PAGE=1; applyFilter();
+}
+function syncModeUI(){
+  try{ SEARCH_MODE=localStorage.getItem("tf_search_mode")||"fuzzy"; }catch(e){}
+  var btns=document.querySelectorAll("#segMode .tm-item");
+  Array.prototype.forEach.call(btns,function(b){
+    b.classList.toggle("active",b.getAttribute("data-mode")===SEARCH_MODE);
+  });
+  $("toolGroup").classList.toggle("is-exact",SEARCH_MODE==="exact");
+  $("exactHint").hidden = SEARCH_MODE!=="exact";
+}
+
+// 精确模式：把查询里的金额词（如 0元 / 10元）识别成 feeNum 条件，其余词按「完整词」匹配
+// 返回 {fee: number|null, words: string[]}
+function parseExactQuery(kw){
+  var fee=null;
+  var rest=kw;
+  // 金额词：<数字>元 —— 支持 0元 / 10元 / 19.9元，允许数字与「元」间有空格
+  var m=rest.match(/(\d+(?:\.\d+)?)\s*元/);
+  if(m){ fee=parseFloat(m[1]); rest=rest.replace(m[0]," "); }
+  // 剩余按空白切词；中文无空格时整串算一个词
+  var words=rest.split(/\s+/).filter(function(w){return w;});
+  return {fee:fee, words:words};
+}
+function matchExactOne(q,x,nameOnly){
+  // 金额词：直接比真实资费 feeNum，不受标题文字影响
+  if(q.fee!==null){
+    if(x.feeNum==null || Math.abs(x.feeNum-q.fee)>0.001) return false;
+  }
+  if(!q.words.length) return true;
+  var hay=nameOnly ? (x.title||"") : ((x.title||"")+" "+JSON.stringify(x.detail||{}));
+  hay=" "+String(hay).toLowerCase()+" "; // 前后加空格，便于词边界判断
+  for(var i=0;i<q.words.length;i++){
+    var w=q.words[i];
+    // 完整词匹配：词的前后不能是字母/数字，避免「0元」命中「10元」这类子串；
+    // 中文无天然词边界，放行中文，保证「视频会员」等中文词组仍能匹配
+    var re=new RegExp("(^|[^0-9a-z])"+escapeReg(w)+"(?![0-9a-z])");
+    if(!re.test(hay)) return false;
+  }
+  return true;
+}
+function escapeReg(s){ return String(s).replace(/[.*+?^${}()|[\]\\]/g,"\\$&"); }
+
 function applyFilter(){
   var kw=($("fSearch").value||"").trim().toLowerCase();
   var zero=$("fZero").checked;
@@ -143,12 +199,18 @@ function applyFilter(){
   var hideStopped=$("fHideStopped").checked;
   var l1=$("fLevel1").value, l2=$("fLevel2").value;
   var sort=$("fSort").value;
+  var eq=SEARCH_MODE==="exact" ? parseExactQuery(kw) : null; // 精确模式下预解析查询
 
   VIEW=ALL.filter(function(x){
     if(kw){
-      // 只搜套餐名：仅匹配 title；否则标题 + 详情全文都搜
-      var hay = nameOnly ? (x.title||"") : ((x.title||"")+" "+JSON.stringify(x.detail||{}));
-      if(hay.toLowerCase().indexOf(kw)<0) return false;
+      if(SEARCH_MODE==="exact"){
+        // 精确模式：金额比 feeNum，其余词按完整词匹配
+        if(!matchExactOne(eq,x,nameOnly)) return false;
+      }else{
+        // 模糊模式：子串匹配，标题 + 详情全文（或仅标题）
+        var hay = nameOnly ? (x.title||"") : ((x.title||"")+" "+JSON.stringify(x.detail||{}));
+        if(hay.toLowerCase().indexOf(kw)<0) return false;
+      }
     }
     if(zero && !(x.feeNum===0)) return false;
     if(hideStopped && (x.firstLevel||"").indexOf("停售")>=0) return false;

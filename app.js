@@ -160,36 +160,35 @@ function syncModeUI(){
   $("toolGroup").classList.toggle("is-exact",SEARCH_MODE==="exact");
 }
 
-// 精确模式：把查询里的金额词（如 0元 / 10元）识别成 feeNum 条件，其余词按「完整词」匹配
-// 返回 {fee: number|null, words: string[]}
+// 精确模式：按空格把查询切成多个词，每个词都必须在内容里出现（AND），全部命中才算。
+// 普通词用子串匹配（不误伤「5G宽视界」这类中文/数字相邻）；「数字+元」金额词额外做左边界判断，
+// 避免搜「0元」命中「10元/20元/100元」：金额词前紧跟数字或小数点时视为更长金额的一部分，不算命中。
 function parseExactQuery(kw){
-  var fee=null;
-  var rest=kw;
-  // 金额词：<数字>元 —— 支持 0元 / 10元 / 19.9元，允许数字与「元」间有空格
-  var m=rest.match(/(\d+(?:\.\d+)?)\s*元/);
-  if(m){ fee=parseFloat(m[1]); rest=rest.replace(m[0]," "); }
-  // 剩余按空白切词；中文无空格时整串算一个词
-  var words=rest.split(/\s+/).filter(function(w){return w;});
-  return {fee:fee, words:words};
+  // 兼容中英文空格、多个空格；过滤空词
+  return kw.split(/[\s\u3000]+/).filter(function(w){return w;});
 }
-function matchExactOne(q,x,nameOnly){
-  // 金额词：直接比真实资费 feeNum，不受标题文字影响
-  if(q.fee!==null){
-    if(x.feeNum==null || Math.abs(x.feeNum-q.fee)>0.001) return false;
+// 金额词：形如 0元 / 10元 / 0.5元
+var MONEY_WORD_RE=/^\d+(?:\.\d+)?元$/;
+// 金额词命中：找出所有出现位置，只要有一个位置左侧不是数字/小数点即算命中
+function matchMoneyWord(hay,w){
+  var pos=hay.indexOf(w);
+  while(pos>=0){
+    if(pos===0 || !/[\d.]/.test(hay.charAt(pos-1))) return true;
+    pos=hay.indexOf(w,pos+1);
   }
-  if(!q.words.length) return true;
+  return false;
+}
+function matchExactOne(words,x,nameOnly){
+  if(!words.length) return true;
   var hay=nameOnly ? (x.title||"") : ((x.title||"")+" "+JSON.stringify(x.detail||{}));
-  hay=" "+String(hay).toLowerCase()+" "; // 前后加空格，便于词边界判断
-  for(var i=0;i<q.words.length;i++){
-    var w=q.words[i];
-    // 完整词匹配：词的前后不能是字母/数字，避免「0元」命中「10元」这类子串；
-    // 中文无天然词边界，放行中文，保证「视频会员」等中文词组仍能匹配
-    var re=new RegExp("(^|[^0-9a-z])"+escapeReg(w)+"(?![0-9a-z])");
-    if(!re.test(hay)) return false;
+  hay=String(hay).toLowerCase();
+  for(var i=0;i<words.length;i++){
+    var w=words[i];
+    var ok=MONEY_WORD_RE.test(w) ? matchMoneyWord(hay,w) : (hay.indexOf(w)>=0);
+    if(!ok) return false;
   }
   return true;
 }
-function escapeReg(s){ return String(s).replace(/[.*+?^${}()|[\]\\]/g,"\\$&"); }
 
 function applyFilter(){
   var kw=($("fSearch").value||"").trim().toLowerCase();

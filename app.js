@@ -325,21 +325,19 @@ function renderFromHistory(hist){
   var latest=hist[0].updated||"";
   var seen=seenTime();
   // 聚合 seen 之后的所有记录；首次访问取最近一条「有变动」的记录（跳过无变动轮次）
-  function hasChange(r){ var s=r.summary||{}; return (s.added||0)+(s.removed||0)+(s.changed||0)>0; }
+  function hasChange(r){ var s=r.summary||{}; return (s.added||0)+(s.removed||0)+(s.changed||0)+(s.modified||0)>0; }
   var pending = seen
     ? hist.filter(function(r){ return (r.updated||"")>seen; })
     : hist.filter(hasChange).slice(0,1);
-  var agg={added:0,removed:0,changed:0};
-  var lists={added:[],removed:[],changed:[]};
+  var KINDS=["added","removed","changed","modified"];
+  var agg={added:0,removed:0,changed:0,modified:0};
+  var lists={added:[],removed:[],changed:[],modified:[]};
   pending.forEach(function(r){
     var s=r.summary||{};
-    agg.added+=(s.added||0); agg.removed+=(s.removed||0); agg.changed+=(s.changed||0);
-    ["added","removed","changed"].forEach(function(k){
-      (r[k]||[]).forEach(function(it){ lists[k].push(it); });
-    });
+    KINDS.forEach(function(k){ agg[k]+=(s[k]||0); (r[k]||[]).forEach(function(it){ lists[k].push(it); }); });
   });
   // 明细按 id 去重并限量，避免历史累积导致列表过长
-  ["added","removed","changed"].forEach(function(k){
+  KINDS.forEach(function(k){
     var m={}; lists[k].forEach(function(it){ m[it.id]=it; });
     lists[k]=Object.keys(m).map(function(id){return m[id];}).slice(0,500);
   });
@@ -349,25 +347,39 @@ function renderFromHistory(hist){
 function renderFromSingle(d){
   if(!d){ loadJson("changes.json").then(renderFromSingle).catch(function(){}); return; }
   var s=d.summary||{};
-  showBanner(s,{added:d.added||[],removed:d.removed||[],changed:d.changed||[]},
+  showBanner(s,{added:d.added||[],removed:d.removed||[],changed:d.changed||[],modified:d.modified||[]},
              d.updated||"",1,1);
 }
 
 function showBanner(s,lists,latest,count,total){
-  var n=(s.added||0)+(s.removed||0)+(s.changed||0);
+  var chg=(s.changed||0)+(s.modified||0); // 改价 + 描述变更 合并为「变更」
+  var n=(s.added||0)+(s.removed||0)+chg;
   if(!n){ $("changeBanner").hidden=true; return; }
   $("changeBanner").hidden=false;
   $("bannerFrom").textContent="最近 "+count+" 次抓取 · 共 "+total+" 次记录";
   $("bannerSummary").innerHTML=
     '<span class="bs-item bs-add">+'+fmt(s.added)+' 新增</span>'+
-    '<span class="bs-item bs-change">±'+fmt(s.changed)+' 改价</span>'+
+    '<span class="bs-item bs-change">±'+fmt(chg)+' 变更</span>'+
     '<span class="bs-item bs-remove">−'+fmt(s.removed)+' 下架</span>';
   $("cntAdd").textContent=fmt(s.added);
-  $("cntChange").textContent=fmt(s.changed);
+  $("cntChange").textContent=fmt(chg);
   $("cntRemove").textContent=fmt(s.removed);
   fillChangeList("listAdd",lists.added||[],function(x){return '<b>'+esc(x.title)+'</b><span>'+esc(x.fee||"")+'</span>';});
-  fillChangeList("listChange",lists.changed||[],function(x){
-    return '<b>'+esc(x.title)+'</b><span><span class="fee-old">'+esc(x.oldFee)+'</span> → <span class="fee-new">'+esc(x.newFee)+'</span></span>';
+  // 变更列：价格变更 + 描述变更，按 id 合并展示
+  var chgItems=(lists.changed||[]).map(function(x){return {id:x.id,title:x.title,type:"fee",x:x};})
+    .concat((lists.modified||[]).map(function(x){return {id:x.id,title:x.title,type:"desc",x:x};}));
+  fillChangeList("listChange",chgItems,function(o){
+    if(o.type==="fee"){
+      return '<b>'+esc(o.title)+'</b><span><span class="fee-old">'+esc(o.x.oldFee)+'</span> → <span class="fee-new">'+esc(o.x.newFee)+'</span></span>';
+    }
+    var x=o.x, fields=(x.fields||[]);
+    var summary=fields.map(function(k){return '<span class="chg-field">'+esc(k)+'</span>';}).join("");
+    // 悬停提示：每个变更字段的新旧片段，纯文本可读
+    var tip=fields.map(function(k){
+      var ov=(x.old||{})[k]||"—", nv=(x.new||{})[k]||"—";
+      return k+"：\n旧 "+ov+"\n新 "+nv;
+    }).join("\n\n");
+    return '<b>'+esc(o.title)+'</b><span class="chg-desc" title="'+esc(tip)+'">'+summary+'</span>';
   });
   fillChangeList("listRemove",lists.removed||[],function(x){return '<b>'+esc(x.title)+'</b><span>'+esc(x.fee||"")+'</span>';});
   // 记住本次横幅对应的最新时间，供「知道了」标记已读

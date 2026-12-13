@@ -7,18 +7,21 @@
   1. 只抓江西（自动从官方 indexData 取江西 provCode/cityCode）；
   2. 每条业务记录 firstSeen（首次发现日期）：沿用旧快照、新业务写当天，
      优先采用官网 onDate，作为「最新上架」排序依据；
-  3. 抓取前后做 diff，生成 changes.json（新增/下架/改价），供前端顶部横幅提示；
+  3. 抓取前后做 diff，生成 changes.json（新增/下架/改价/描述变更），供前端顶部横幅提示；
+     描述变更比对：服务内容/使用范围/有效期/一二级分类/流量/语音/短信，
+     归一化去空格标点后取字段级指纹，避免误报；
      并把每次变动追加到 changes_history.json（滚动保留近 30 天），
      供前端按「上次查看时间」聚合未读变动，避免被后续无变动抓取覆盖丢失。
 
 输出文件（均在 --out-dir 下）：
   jiangxi.json    {"scope","items":[{id,title,fee,firstSeen,feeNum,
                    firstLevel,secondLevel,detail}],"timestamp"}
-  changes.json    {"updated","from","summary":{added,removed,changed},
-                   "added":[],"removed":[],"changed":[]}   —— 本次瞬时变动
-  changes_history.json  [{"updated","summary",added/removed/changed:[...]}, ...] —— 近30天变动历史
+  changes.json    {"updated","from","summary":{added,removed,changed,modified},
+                   "added":[],"removed":[],"changed":[],"modified":[]}   —— 本次瞬时变动
+  changes_history.json  [{"updated","summary",added/removed/changed/modified:[...]}, ...] —— 近30天变动历史
   latest.json     {"scope","name","total","onsale","updated","changes",...}
-  jiangxi_snapshot.json  内部快照（id -> {title,fee,firstSeen}），勿删
+  jiangxi_snapshot.json  内部快照（id -> {title,fee,firstSeen,fp,tx}），勿删
+                  fp=字段级描述指纹，tx=原文裁剪片段（用于变更对比展示）
 
 用法：
   python3 jiangxi_fetch.py --out-dir ./data --workers 3
@@ -27,6 +30,7 @@
 零第三方依赖，Python 3.8+ 标准库即可运行。
 """
 import argparse
+import hashlib
 import http.cookiejar
 import json
 import os
@@ -35,6 +39,7 @@ import re
 import sys
 import threading
 import time
+import unicodedata
 import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -204,6 +209,93 @@ def _fee_num(fee):
         return None
     m = re.search(r"\d+(?:\.\d+)?", s)
     return float(m.group()) if m else None
+
+
+# ---- 描述内容指纹：用于识别「服务内容/使用范围/有效期/分类/流量/语音/短信」变更 ----
+# 归一化后再比对，消除空格、标点、全半角、大小写等无效差异，避免误报。
+_DESC_KEYS = [
+    ("serviceContent", "服务内容"), ("useScope", "使用范围"),
+    ("validPeriod", "有效期"), ("firstLevel", "一级分类"),
+    ("secondLevel", "二级分类"),
+]
+_NUM_KEYS = [("commonData", "流量"), ("minute", "语音"), ("sms", "短信")]
+_EMPTY_WORDS = {"", "-", "—", "无", "无限制", "暂无", "不限", "none", "null", "n/a"}
+
+
+def _norm_text(v):
+    """文本归一化：全角转半角、去所有空白与标点、英文小写；0/无 等视为空。"""
+    if v is None:
+        return ""
+    s = str(v).strip()
+    if s.lower() in _EMPTY_WORDS or re.fullmatch(r"0+(?:\.0+)?", s):
+        return ""
+    s = unicodedata.normalize("NFKC", s).lower()
+    # 仅保留中日韩文字、字母、数字；标点/空格/符号一律剔除
+    s = re.sub(r"[^\w\u4e00-\u9fff]", "", s, flags=re.UNICODE)
+    return s
+
+
+def _norm_num(v):
+    """数值归一化：抽取数字并去掉尾随的 0 与单位差异；0 视为空。"""
+    if v is None:
+        return ""
+    m = re.search(r"\d+(?:\.\d+)?", unicodedata.normalize("NFKC", str(v)))
+    if not m:
+        return ""
+    try:
+        f = float(m.group())
+    except ValueError:
+        return ""
+    if abs(f) < 0.0001:
+        return ""
+    return ("%g" % f)
+
+
+def _desc_fingerprint(it):
+    """生成字段级指纹 dict：{字段中文名: 8位哈希}。空字段不纳入，避免有/无值抖动。"""
+    d = it.get("detail") or {}
+    fp = {}
+    for k, label in _DESC_KEYS:
+        v = _norm_text(d.get(k) if k in ("serviceContent", "useScope", "validPeriod") else it.get(k))
+        if v:
+            fp[label] = hashlib.md5(v.encode("utf-8")).hexdigest()[:8]
+    for k, label in _NUM_KEYS:
+        v = _norm_num(d.get(k))
+        if v:
+            # 流量单位并入数值，GB/MB 变化也能识别
+            extra = _norm_text(d.get("dataUnit")) if k == "commonData" else ""
+            fp[label] = hashlib.md5((v + "|" + extra).encode("utf-8")).hexdigest()[:8]
+    return fp
+
+
+# 快照里保留的原文裁剪片段字段（用于变更时展示新旧对比）
+_CLIP_KEYS = {
+    "serviceContent": "服务内容", "useScope": "使用范围", "validPeriod": "有效期",
+}
+_CLIP_NUM_KEYS = {"commonData": "流量", "minute": "语音", "sms": "短信"}
+
+
+def _desc_text_clips(it):
+    """存原文裁剪片段（每字段最多 80 字），变更时展示「旧 → 新」。"""
+    d = it.get("detail") or {}
+    clips = {}
+    def _clip(v, n=80):
+        s = re.sub(r"\s+", " ", str(v or "")).strip()
+        return s[:n]
+    for k, label in _CLIP_KEYS.items():
+        v = _clip(d.get(k))
+        if v:
+            clips[label] = v
+    for k, label in _CLIP_NUM_KEYS.items():
+        v = _norm_num(d.get(k))
+        if v:
+            extra = _norm_text(d.get("dataUnit")) if k == "commonData" else ""
+            clips[label] = v + (extra and " " + extra or "")
+    for k in ("firstLevel", "secondLevel"):
+        v = _clip(it.get(k))
+        if v:
+            clips["一级分类" if k == "firstLevel" else "二级分类"] = v
+    return clips
 
 
 def _slim_detail(d):
@@ -399,22 +491,43 @@ def main():
             on = (it.get("detail") or {}).get("onDate", "")
             fs = on if re.match(r"^\d{4}-\d{2}-\d{2}$", on or "") else today
         it["firstSeen"] = fs
-        new_snap[iid] = {"title": it.get("title", ""), "fee": it.get("fee", ""), "firstSeen": fs}
+        new_snap[iid] = {"title": it.get("title", ""), "fee": it.get("fee", ""),
+                         "firstSeen": fs, "fp": _desc_fingerprint(it),
+                         "tx": _desc_text_clips(it)}
 
-    # diff：新增 / 下架 / 改价
-    added, removed, changed = [], [], []
+    # diff：新增 / 下架 / 改价 / 描述变更
+    added, removed, changed, modified = [], [], [], []
     for it in items:
         iid = str(it["id"])
         if iid not in old_snap:
             added.append({"id": iid, "title": it.get("title", ""),
                           "fee": it.get("fee", ""), "firstSeen": it["firstSeen"]})
-        else:
-            of = _fee_num(old_snap[iid].get("fee"))
-            nf = it.get("feeNum")
-            if of is not None and nf is not None and abs(of - nf) > 0.001:
-                changed.append({"id": iid, "title": it.get("title", ""),
-                                "oldFee": old_snap[iid].get("fee", ""),
-                                "newFee": it.get("fee", "")})
+            continue
+        # 改价
+        of = _fee_num(old_snap[iid].get("fee"))
+        nf = it.get("feeNum")
+        if of is not None and nf is not None and abs(of - nf) > 0.001:
+            changed.append({"id": iid, "title": it.get("title", ""),
+                            "oldFee": old_snap[iid].get("fee", ""),
+                            "newFee": it.get("fee", "")})
+        # 描述变更：仅当旧快照有 fp（升级后的首轮只建基线，不报变更）
+        old_fp = old_snap[iid].get("fp")
+        new_fp = new_snap[iid]["fp"]
+        if old_fp is not None:
+            diff_fields = []
+            for label in set(list(old_fp.keys()) + list(new_fp.keys())):
+                if old_fp.get(label) != new_fp.get(label):
+                    diff_fields.append(label)
+            if diff_fields:
+                old_tx = old_snap[iid].get("tx") or {}
+                new_tx = new_snap[iid]["tx"]
+                modified.append({
+                    "id": iid, "title": it.get("title", ""),
+                    "fee": it.get("fee", ""),
+                    "fields": sorted(diff_fields),
+                    "old": {k: old_tx.get(k, "") for k in diff_fields},
+                    "new": {k: new_tx.get(k, "") for k in diff_fields},
+                })
     for iid, old in old_snap.items():
         if iid not in new_snap:
             removed.append({"id": iid, "title": old.get("title", ""),
@@ -433,11 +546,13 @@ def main():
         "updated": now,
         "from": old_ts,
         "firstRun": first_run,
-        "summary": ({"added": 0, "removed": 0, "changed": 0} if first_run else
-                    {"added": len(added), "removed": len(removed), "changed": len(changed)}),
+        "summary": ({"added": 0, "removed": 0, "changed": 0, "modified": 0} if first_run else
+                    {"added": len(added), "removed": len(removed),
+                     "changed": len(changed), "modified": len(modified)}),
         "added": [] if first_run else added[:500],
         "removed": [] if first_run else removed[:500],
         "changed": [] if first_run else changed[:500],
+        "modified": [] if first_run else modified[:500],
     }
     save_json(os.path.join(out, "changes.json"), changes)
 
@@ -454,6 +569,7 @@ def main():
         "added": added[:HISTORY_DETAIL_LIMIT],
         "removed": removed[:HISTORY_DETAIL_LIMIT],
         "changed": changed[:HISTORY_DETAIL_LIMIT],
+        "modified": modified[:HISTORY_DETAIL_LIMIT],
     })
     # 按时间倒序，保留近 HISTORY_DAYS 天、最多 HISTORY_MAX_RECORDS 条
     def _rec_time(r):
@@ -479,7 +595,7 @@ def main():
     save_json(snap_path, new_snap)
 
     print(f"\n== 完成 == 共 {len(items)} 条（在售 {onsale}，0元 {zero}）", flush=True)
-    print(f"变动: 新增 {len(added)} / 下架 {len(removed)} / 改价 {len(changed)}", flush=True)
+    print(f"变动: 新增 {len(added)} / 下架 {len(removed)} / 改价 {len(changed)} / 描述变更 {len(modified)}", flush=True)
     print(f"输出: {out}", flush=True)
 
 

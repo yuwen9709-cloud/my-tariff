@@ -122,6 +122,9 @@ body{
 .change-col li b{color:var(--txt);font-weight:600}
 .change-col li .fee-old{color:var(--red);text-decoration:line-through}
 .change-col li .fee-new{color:var(--green)}
+.chg-desc{display:flex;flex-wrap:wrap;gap:4px;justify-content:flex-end;cursor:help}
+.chg-field{font-size:11px;line-height:1.6;padding:1px 7px;border-radius:5px;background:rgba(79,70,229,.09);
+  color:var(--violet);font-weight:600;white-space:nowrap}
 
 /* 统计卡片 */
 .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:20px}

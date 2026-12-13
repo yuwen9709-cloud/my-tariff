@@ -83,14 +83,16 @@ body{
 .btn:disabled{opacity:.5;cursor:wait;transform:none}
 .btn-refresh{background:linear-gradient(135deg,var(--cyan),var(--violet));border-color:transparent;color:#fff;
   padding:7px 12px;font-size:12.5px;border-radius:9px;gap:5px}
-.btn-refresh:hover{box-shadow:0 6px 20px rgba(79,70,229,.35)}
+.btn-refresh:hover{background:linear-gradient(135deg,var(--cyan),var(--violet));border-color:transparent;color:#fff;
+  box-shadow:0 6px 20px rgba(79,70,229,.35)}
 .btn-icon{font-size:15px;line-height:1}
 .btn-refresh.loading .btn-icon{animation:spin 1s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 .btn-icon-only{padding:10px 12px;font-size:17px}
 .btn-ghost{background:transparent}
 .btn-primary{background:linear-gradient(135deg,var(--cyan),var(--violet));color:#fff;border:none}
-.btn-primary:hover{box-shadow:0 6px 20px rgba(79,70,229,.35)}
+.btn-primary:hover{background:linear-gradient(135deg,var(--cyan),var(--violet));color:#fff;
+  box-shadow:0 6px 20px rgba(79,70,229,.35)}
 
 /* 变动横幅 */
 .change-banner{padding:0;margin-bottom:18px;overflow:hidden;border-color:rgba(169,116,26,.35)}

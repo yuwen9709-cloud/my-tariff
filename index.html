@@ -26,7 +26,7 @@
     <div class="topbar-actions">
       <span class="update-badge" id="updateTime">—</span>
       <button class="btn btn-refresh" id="refreshBtn" title="触发 GitHub Actions 重新抓取真实数据">
-        <span class="btn-icon">⟳</span><span class="btn-label">抓取最新数据</span>
+        <span class="btn-icon">⟳</span><span class="btn-label">刷新数据</span>
       </button>
       <button class="btn btn-icon-only" id="settingsBtn" title="设置 GitHub Token">⚙</button>
     </div>
@@ -152,7 +152,6 @@
 
   <footer class="footer">
     <span>江西联通资费观测站 · 数据来自官方资费公示</span>
-    <span id="footerNote">点「抓取最新数据」可触发真实重新抓取</span>
   </footer>
 </div>
 
@@ -173,23 +172,16 @@
   <div class="modal glass settings-modal">
     <button class="modal-close" id="settingsClose">×</button>
     <div class="modal-head">
-      <h2>抓取设置</h2>
-      <p class="hint">要启用「抓取最新数据」，需要配置一个 GitHub 访问令牌（Token）。</p>
+      <h2>刷新设置</h2>
+      <p class="hint">要启用「刷新数据」，需要配置一个 GitHub 访问令牌（Token）。</p>
     </div>
     <div class="modal-body">
-      <div class="setting-field">
-        <label>仓库所有者</label>
-        <input type="text" id="cfgOwner" placeholder="yuwen9709-cloud">
-      </div>
-      <div class="setting-field">
-        <label>仓库名</label>
-        <input type="text" id="cfgRepo" placeholder="my-tariff">
-      </div>
       <div class="setting-field">
         <label>GitHub Token</label>
         <input type="password" id="cfgToken" placeholder="ghp_…">
         <small>需要 repo 或 workflow 权限。令牌只保存在你本地浏览器，不会上传。</small>
       </div>
+      <div class="cfg-note">仓库信息已内置，无需填写</div>
       <div class="setting-actions">
         <button class="btn btn-ghost" id="settingsClear">清除</button>
         <button class="btn btn-primary" id="settingsSave">保存设置</button>

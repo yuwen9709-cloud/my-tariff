@@ -396,7 +396,7 @@ function loadCfg(){
 }
 function openSettings(){
   var c=loadCfg();
-  $("cfgOwner").value=c.owner; $("cfgRepo").value=c.repo; $("cfgToken").value=c.token;
+  $("cfgToken").value=c.token;
   $("settingsMask").hidden=false;
 }
 
@@ -430,7 +430,7 @@ function triggerFetch(){
     pollForUpdate(before,b);
   }).catch(function(e){
     b.disabled=false; b.classList.remove("loading");
-    $("refreshBtn .btn-label") && ($("refreshBtn .btn-label").textContent="抓取最新数据");
+    $("refreshBtn .btn-label") && ($("refreshBtn .btn-label").textContent="刷新数据");
     toast("触发失败："+e.message,"err",6000);
   });
 }
@@ -465,7 +465,7 @@ function pollForUpdate(before,btn){
 }
 function resetBtn(btn){
   btn.disabled=false; btn.classList.remove("loading");
-  var lb=$("refreshBtn .btn-label"); if(lb) lb.textContent="抓取最新数据";
+  var lb=$("refreshBtn .btn-label"); if(lb) lb.textContent="刷新数据";
 }
 
 /* ---------- 事件绑定 ---------- */
@@ -480,8 +480,6 @@ $("settingsBtn").addEventListener("click",openSettings);
 $("settingsClose").addEventListener("click",function(){$("settingsMask").hidden=true;});
 $("settingsSave").addEventListener("click",function(){
   try{
-    localStorage.setItem("tf_owner",$("cfgOwner").value.trim()||"yuwen9709-cloud");
-    localStorage.setItem("tf_repo",$("cfgRepo").value.trim()||"my-tariff");
     localStorage.setItem("tf_token",$("cfgToken").value.trim());
     $("settingsMask").hidden=true;
     toast("设置已保存到本地","ok");

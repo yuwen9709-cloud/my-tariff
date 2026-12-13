@@ -158,7 +158,6 @@ function syncModeUI(){
     b.classList.toggle("active",b.getAttribute("data-mode")===SEARCH_MODE);
   });
   $("toolGroup").classList.toggle("is-exact",SEARCH_MODE==="exact");
-  $("exactHint").hidden = SEARCH_MODE!=="exact";
 }
 
 // 精确模式：把查询里的金额词（如 0元 / 10元）识别成 feeNum 条件，其余词按「完整词」匹配

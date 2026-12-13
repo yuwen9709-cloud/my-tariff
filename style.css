@@ -150,14 +150,13 @@ body{
 .filter-row{display:flex;gap:12px;align-items:center;margin-bottom:13px}
 .filter-row-toggles{gap:26px;flex-wrap:wrap}
 
-/* 搜索工具组：搜索框 + 模式切换 + 三个开关聚成一组 */
+/* 搜索工具组：搜索框独占一行，模式切换 + 三个筛选聚在次行 */
 .tool-group{background:rgba(120,130,160,.06);border:1px solid var(--stroke);border-radius:14px;padding:14px 16px;margin-bottom:15px}
-.tool-main{display:flex;align-items:center;gap:14px;margin-bottom:13px;flex-wrap:wrap}
-.tool-main .search-box{flex:0 1 300px;width:300px}
-.tool-switches{display:flex;gap:26px;flex-wrap:wrap;align-items:center}
-.exact-hint{font-size:12.5px;color:var(--violet);background:rgba(79,70,229,.07);border:1px solid rgba(79,70,229,.16);
-  border-radius:9px;padding:9px 13px;margin-top:12px;line-height:1.6}
-.exact-hint[hidden]{display:none}
+.tool-main{display:flex;align-items:center;margin-bottom:13px}
+.tool-main .search-box{flex:1;width:100%}
+.tool-controls{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.ctrl-divider{width:1px;height:16px;background:var(--stroke);flex-shrink:0}
+.tool-switches{display:flex;gap:20px;flex-wrap:wrap;align-items:center}
 /* 精确模式：搜索框边框变蓝提示 */
 .tool-group.is-exact .search-box{border-color:var(--cyan);box-shadow:0 0 0 3px rgba(79,70,229,.1)}
 

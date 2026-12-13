@@ -117,7 +117,12 @@ body{
 .dot-add{background:var(--green)}
 .dot-change{background:var(--amber)}
 .dot-remove{background:var(--red)}
-.change-col ul{list-style:none;max-height:220px;overflow:auto}
+/* 明细滚动条：默认隐藏，hover 才淡入（避免常驻占宽） */
+.change-col ul{list-style:none;max-height:220px;overflow:auto;scrollbar-width:thin;scrollbar-color:transparent transparent}
+.change-col ul::-webkit-scrollbar{width:6px;background:transparent}
+.change-col ul::-webkit-scrollbar-track{background:transparent}
+.change-col ul::-webkit-scrollbar-thumb{background:transparent;border-radius:6px;transition:background .2s}
+.change-col ul:hover::-webkit-scrollbar-thumb{background:rgba(124,92,214,.38)}
 .change-col li{font-size:12.5px;color:var(--txt-dim);padding:6px 0;border-bottom:1px solid var(--stroke);display:flex;justify-content:space-between;gap:8px}
 .change-col li b{color:var(--txt);font-weight:600}
 .change-col li .fee-old{color:var(--red);text-decoration:line-through}

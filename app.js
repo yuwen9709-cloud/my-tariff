@@ -60,7 +60,7 @@ function trySources(file, bust, srcs, idx, lastErr){
 function boot(){
   loadJson("latest.json",true).then(function(l){
     LATEST=l;
-    $("updateTime").textContent="更新 "+(l.updated||"—");
+    $("updateTime").textContent="数据更新 "+(l.updated||"—");
     renderStats(l);
     return loadJson("jiangxi.json");
   }).then(function(d){
@@ -476,7 +476,7 @@ function openSettings(){
 function triggerFetch(){
   var c=loadCfg();
   if(!c.token){ toast("请先在 ⚙ 设置里填写 GitHub Token","err"); openSettings(); return; }
-  var b=$("refreshBtn"); b.disabled=true; b.classList.add("loading");
+  var b=$("refreshBtn"); b.disabled=true; b.classList.add("loading"); $("liveDot").classList.add("busy");
   $("refreshBtn .btn-label") && ($("refreshBtn .btn-label").textContent="触发中…");
   toast("正在触发 GitHub 抓取任务…","wait");
 
@@ -502,6 +502,7 @@ function triggerFetch(){
     pollForUpdate(before,b);
   }).catch(function(e){
     b.disabled=false; b.classList.remove("loading");
+    $("liveDot").classList.remove("busy");
     $("refreshBtn .btn-label") && ($("refreshBtn .btn-label").textContent="刷新数据");
     toast("触发失败："+e.message,"err",6000);
   });
@@ -524,7 +525,7 @@ function pollForUpdate(before,btn){
         // 抓取完成，重新加载数据
         Promise.all([loadJson("jiangxi.json",true),loadJson("changes.json",true),loadJson("changes_history.json",true)]).then(function(res){
           ALL=res[0].items||[]; LATEST=l; cache["changes.json"]=res[1]; cache["changes_history.json"]=res[2];
-          $("updateTime").textContent="更新 "+(l.updated||"—");
+          $("updateTime").textContent="数据更新 "+(l.updated||"—");
           renderStats(l); applyFilter(); renderChange(); resetBtn(btn);
           var s=(l.changes)||{};
           toast("✓ 抓取完成！新增 "+fmt(s.added)+" / 改价 "+fmt(s.changed)+" / 下架 "+fmt(s.removed),"ok",6000);
@@ -537,6 +538,7 @@ function pollForUpdate(before,btn){
 }
 function resetBtn(btn){
   btn.disabled=false; btn.classList.remove("loading");
+  $("liveDot").classList.remove("busy");
   var lb=$("refreshBtn .btn-label"); if(lb) lb.textContent="刷新数据";
 }
 

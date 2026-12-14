@@ -23,12 +23,13 @@
         <span class="subtitle">TARIFF OBSERVATORY · JIANGXI</span>
       </div>
     </div>
-    <div class="topbar-actions">
-      <span class="update-badge" id="updateTime">—</span>
-      <button class="btn btn-refresh" id="refreshBtn" title="触发 GitHub Actions 重新抓取真实数据">
+    <div class="action-bar">
+      <span class="ab-time"><i class="ab-dot" id="liveDot"></i><span id="updateTime">—</span></span>
+      <i class="ab-sep"></i>
+      <button class="ab-refresh" id="refreshBtn" title="触发 GitHub Actions 重新抓取真实数据">
         <span class="btn-icon">⟳</span><span class="btn-label">刷新数据</span>
       </button>
-      <button class="btn btn-icon-only" id="settingsBtn" title="设置 GitHub Token">⚙</button>
+      <button class="ab-set" id="settingsBtn" title="设置 GitHub Token">⚙</button>
     </div>
   </header>
 

@@ -87,7 +87,7 @@ body{
 .ab-refresh:hover{background:rgba(255,255,255,.95);border-color:var(--stroke-hi)}
 .ab-refresh:disabled{opacity:.55;cursor:wait}
 .ab-refresh .btn-icon{font-size:14px;line-height:1;color:var(--txt-dim)}
-.ab-refresh.loading .btn-icon{animation:spin 1s linear infinite}
+.ab-refresh.is-busy .btn-icon{animation:spin 1s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 .ab-set{border:none;background:transparent;color:var(--txt-dim);font-size:16px;
   width:30px;height:30px;border-radius:9px;cursor:pointer;transition:.2s;

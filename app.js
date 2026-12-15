@@ -476,7 +476,7 @@ function openSettings(){
 function triggerFetch(){
   var c=loadCfg();
   if(!c.token){ toast("请先在 ⚙ 设置里填写 GitHub Token","err"); openSettings(); return; }
-  var b=$("refreshBtn"); b.disabled=true; b.classList.add("loading"); $("liveDot").classList.add("busy");
+  var b=$("refreshBtn"); b.disabled=true; b.classList.add("is-busy"); $("liveDot").classList.add("busy");
   $("refreshBtn .btn-label") && ($("refreshBtn .btn-label").textContent="触发中…");
   toast("正在触发 GitHub 抓取任务…","wait");
 
@@ -501,7 +501,7 @@ function triggerFetch(){
     var before=(LATEST&&LATEST.updated)||"";
     pollForUpdate(before,b);
   }).catch(function(e){
-    b.disabled=false; b.classList.remove("loading");
+    b.disabled=false; b.classList.remove("is-busy");
     $("liveDot").classList.remove("busy");
     $("refreshBtn .btn-label") && ($("refreshBtn .btn-label").textContent="刷新数据");
     toast("触发失败："+e.message,"err",6000);
@@ -537,7 +537,7 @@ function pollForUpdate(before,btn){
   }, INTERVAL);
 }
 function resetBtn(btn){
-  btn.disabled=false; btn.classList.remove("loading");
+  btn.disabled=false; btn.classList.remove("is-busy");
   $("liveDot").classList.remove("busy");
   var lb=$("refreshBtn .btn-label"); if(lb) lb.textContent="刷新数据";
 }

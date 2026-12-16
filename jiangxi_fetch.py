@@ -60,7 +60,7 @@ PROV_NAME = "江西"
 FALLBACK = ("075", "750", "2")  # provCode, cityCode, tariffAttributes
 HISTORY_DAYS = 30          # 变动历史保留天数
 HISTORY_MAX_RECORDS = 120  # 变动历史最多条数（防止文件过大）
-HISTORY_DETAIL_LIMIT = 100 # 每条历史里各类变动明细最多保留条数
+HISTORY_DETAIL_LIMIT = 100000  # 每条历史里各类变动明细上限：设得足够大=全量保留，保证明细条数与 summary 计数一致（前端「变动记录」页可看全）
 
 FEE_SEGMENTS = [(0, 30), (30, 60), (60, 100), (100, 150), (150, 200),
                 (200, 300), (300, 500), (500, 999999)]

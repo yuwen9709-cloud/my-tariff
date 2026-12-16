@@ -231,6 +231,23 @@ body{
 .cp-row-r{color:var(--txt-mute);font-size:11.5px}
 .cp-group li em{font-style:normal;color:var(--txt-dim);font-weight:600;white-space:nowrap}
 .cp-field{font-size:10.5px;padding:1px 6px;border-radius:5px;background:rgba(124,92,214,.1);color:var(--violet);margin-left:3px}
+/* 变动记录·每组折叠「展开全部」按钮 */
+.cp-more{display:block;width:calc(100% - 4px);margin:8px 2px 2px;padding:7px 10px;cursor:pointer;
+  border:1px dashed var(--stroke-hi);border-radius:8px;background:rgba(124,92,214,.05);
+  color:var(--violet);font-size:11.5px;font-weight:600;font-family:inherit;transition:.2s}
+.cp-more:hover{background:rgba(124,92,214,.12);border-color:var(--violet)}
+.cp-rest{margin-top:2px}
+/* 变动记录·描述变更条目：一行「套餐名+资费」+ 旧→新详情（复用 so-detail 气泡/点按） */
+.cp-mod .stop-one{display:block}
+.cp-mod .so-detail{flex-direction:column;align-items:flex-start;gap:2px;background:rgba(124,92,214,.06)}
+.df-item{display:flex;align-items:center;gap:5px;flex-wrap:wrap;line-height:1.6}
+.df-k{color:var(--violet);font-weight:700;font-size:11px}
+.df-old{color:var(--txt-mute);text-decoration:line-through;font-style:normal;font-size:11px}
+.df-new{color:var(--green);font-weight:600;font-style:normal;font-size:11px}
+.stop-tip .df-item{display:flex;gap:5px}
+.stop-tip .df-k{color:#b9a8ff}
+.stop-tip .df-old{color:#b9bfd0}
+.stop-tip .df-new{color:#7ee0b5}
 .cp-empty{text-align:center;color:var(--txt-mute);font-size:13px;padding:40px 0}
 
 /* 统计卡片 */

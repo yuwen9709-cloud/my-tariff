@@ -672,84 +672,31 @@ $("bannerHead").addEventListener("click",function(e){
   $("bannerToggle").classList.toggle("open",!body.hidden);
 });
 
-/* 详情气泡：横幅停售条目(折叠，hover/点按)；变动页描述变更详情已同行显示，仅在文本被省略时 hover 看全文 */
+/* 详情展开：横幅停售条目 + 变动记录页描述变更条目，统一「点击整行展开/收起」（无悬停气泡） */
 (function(){
-  var canHover=window.matchMedia && window.matchMedia("(hover: hover)").matches;
-  var tip=null;
-  function getTip(){
-    if(!tip){
-      tip=document.createElement("div");
-      tip.className="stop-tip";
-      document.body.appendChild(tip);
-    }
-    return tip;
-  }
-  function placeTip(anchor,t){
-    t.classList.add("show");
-    var r=anchor.getBoundingClientRect();
-    var w=t.offsetWidth, h=t.offsetHeight;
-    var x=Math.max(8,Math.min(r.left, window.innerWidth-w-8));
-    var y=r.top-h-6;
-    if(y<8) y=r.bottom+6;              // 上方空间不足则翻到下方
-    t.style.left=x+"px"; t.style.top=y+"px";
-  }
-  function hideTip(){ if(tip) tip.classList.remove("show"); }
-  // 横幅停售条目：详情折叠在 .so-detail 里
-  function showStopTip(li){
-    var d=li.querySelector(".so-detail"); if(!d) return;
-    var name=li.querySelector(".so-head b");
-    var t=getTip();
-    t.innerHTML=(name?'<b>'+name.innerHTML+'</b>':'')+d.innerHTML;
-    placeTip(li,t);
-  }
-  // 变动页描述变更：悬停任意条目都弹气泡看完整详情（同行显示可能省略套餐名或字段）
-  function showModTip(li){
-    var det=li.querySelector(".cm-detail"); if(!det) return;
-    var name=li.querySelector(".cm-name");
-    var t=getTip();
-    t.innerHTML=(name?'<b>'+name.textContent+'</b>':'')+det.innerHTML;
-    placeTip(li,t);
-  }
-
-  // 横幅：停售/恢复条目（折叠详情）
+  // 横幅：停售/恢复条目 —— 点击整行 toggle .so-detail
   var banner=$("changeBanner");
   if(banner){
-    banner.addEventListener("mouseover",function(e){
-      if(!canHover) return;
-      var li=e.target.closest?e.target.closest(".stop-one"):null;
-      if(li) showStopTip(li);
-    });
-    banner.addEventListener("mouseout",function(e){
-      if(!canHover) return;
-      if(e.target.closest&&e.target.closest(".stop-one")) hideTip();
-    });
     banner.addEventListener("click",function(e){
       var li=e.target.closest?e.target.closest(".stop-one"):null;
       if(!li) return;
-      if(canHover) return;
       var d=li.querySelector(".so-detail"); if(!d) return;
-      d.hidden=!d.hidden;
-      li.classList.toggle("open",!d.hidden);
+      var opening=d.hidden;
+      d.hidden=!opening;
+      li.classList.toggle("open",opening);
+      e.stopPropagation();             // 不触发横幅头部的整体展开/收起
     });
   }
-  // 变动记录页：描述变更条目（同行详情，hover 看完整原文）
-  // 不依赖 canHover：混合设备/触屏笔记本上鼠标仍可用，避免误判导致 hover 失效
+  // 变动记录页：描述变更条目 —— 点击整行 toggle .open（详情由 CSS 控制展开为完整多行）
   var cp=$("cpTimeline");
   if(cp){
-    cp.addEventListener("mouseover",function(e){
-      var li=e.target.closest?e.target.closest(".cp-mod"):null;
-      if(li) showModTip(li);
-    });
-    cp.addEventListener("mouseout",function(e){
+    cp.addEventListener("click",function(e){
+      if(e.target.closest&&e.target.closest(".cp-more")) return; // 展开全部按钮不处理
       var li=e.target.closest?e.target.closest(".cp-mod"):null;
       if(!li) return;
-      // 鼠标仍在同一条目内部（子元素之间移动）时不隐藏，避免气泡一闪而过
-      var to=e.relatedTarget;
-      if(to && li.contains(to)) return;
-      hideTip();
+      li.classList.toggle("open");
     });
   }
-  window.addEventListener("scroll",hideTip,true);
 })();
 
 /* 变动记录页：每组「展开全部 N 条」按钮 */

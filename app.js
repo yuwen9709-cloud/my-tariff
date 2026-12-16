@@ -364,66 +364,86 @@ function openModal(id){
   $("modalMask").hidden=false;
 }
 
-/* ---------- 变动横幅：按「上次查看时间」聚合未读变动 ---------- */
+/* ---------- 变动横幅：按「上次查看时间」聚合未读变动（停售类已合并进单横幅） ---------- */
 var SEEN_KEY="tf_changes_seen";
 function seenTime(){ try{ return localStorage.getItem(SEEN_KEY)||""; }catch(e){ return ""; } }
 function markSeen(t){ try{ localStorage.setItem(SEEN_KEY,t||new Date().toISOString()); }catch(e){} }
+
+// 单横幅涵盖全部六类；停售两类不再独立弹窗，用统一已读时间
+var ALL_KINDS=["added","removed","changed","modified","toStop","fromStop"];
+function hasAny(r){ var s=r.summary||{}; return ALL_KINDS.some(function(k){ return (s[k]||0)>0; }); }
+
+var HISTORY=[];   // 完整变动历史（供「变动记录」页使用，不做未读过滤）
 
 function renderChange(){
   // 优先读变动历史；历史文件不存在时回退到本次 changes.json（兼容旧数据）
   loadJson("changes_history.json").then(function(hist){
     if(Array.isArray(hist) && hist.length){
+      HISTORY=hist;
       renderFromHistory(hist);
     } else {
+      HISTORY=[];
       renderFromSingle(cache["changes.json"]);
     }
-  }).catch(function(){ renderFromSingle(cache["changes.json"]); });
+    renderChangesPage();
+  }).catch(function(){ renderFromSingle(cache["changes.json"]); renderChangesPage(); });
 }
 
-function renderFromHistory(hist){
-  // hist 按 updated 倒序（脚本已排序）；每条含 updated / summary / added / removed / changed
-  var latest=hist[0].updated||"";
-  var seen=seenTime();
-  // 聚合 seen 之后的所有记录；首次访问取最近一条「有变动」的记录（跳过无变动轮次）
-  function hasChange(r){ var s=r.summary||{}; return (s.added||0)+(s.removed||0)+(s.changed||0)+(s.modified||0)>0; }
-  var pending = seen
-    ? hist.filter(function(r){ return (r.updated||"")>seen; })
-    : hist.filter(hasChange).slice(0,1);
-  var KINDS=["added","removed","changed","modified"];
-  var agg={added:0,removed:0,changed:0,modified:0};
-  var lists={added:[],removed:[],changed:[],modified:[]};
-  pending.forEach(function(r){
+// 按 seen 时间与判定条件聚合待提醒记录；首次访问取最近一条「符合条件」的记录
+function pendingRecords(hist, seen, hasFn){
+  return seen
+    ? hist.filter(function(r){ return (r.updated||"")>seen && hasFn(r); })
+    : hist.filter(hasFn).slice(0,1);
+}
+// 把多条记录按 KINDS 聚合计数 + 明细（按 id 去重、限量）
+function aggregate(histRecords, KINDS){
+  var agg={}, lists={};
+  KINDS.forEach(function(k){ agg[k]=0; lists[k]=[]; });
+  histRecords.forEach(function(r){
     var s=r.summary||{};
     KINDS.forEach(function(k){ agg[k]+=(s[k]||0); (r[k]||[]).forEach(function(it){ lists[k].push(it); }); });
   });
-  // 明细按 id 去重并限量，避免历史累积导致列表过长
   KINDS.forEach(function(k){
     var m={}; lists[k].forEach(function(it){ m[it.id]=it; });
     lists[k]=Object.keys(m).map(function(id){return m[id];}).slice(0,500);
   });
-  showBanner(agg,lists,latest,pending.length,hist.length);
+  return {agg:agg,lists:lists};
+}
+
+function renderFromHistory(hist){
+  var latest=hist[0].updated||"";
+  // 单一横幅：停售两类与普通变动一起聚合、共用未读时间
+  var p=pendingRecords(hist, seenTime(), hasAny);
+  var a=aggregate(p, ALL_KINDS);
+  showBanner(a.agg, a.lists, latest, p.length, hist.length);
 }
 
 function renderFromSingle(d){
   if(!d){ loadJson("changes.json").then(renderFromSingle).catch(function(){}); return; }
   var s=d.summary||{};
-  showBanner(s,{added:d.added||[],removed:d.removed||[],changed:d.changed||[],modified:d.modified||[]},
+  showBanner(s,{added:d.added||[],removed:d.removed||[],changed:d.changed||[],
+                modified:d.modified||[],toStop:d.toStop||[],fromStop:d.fromStop||[]},
              d.updated||"",1,1);
 }
 
 function showBanner(s,lists,latest,count,total){
   var chg=(s.changed||0)+(s.modified||0); // 改价 + 描述变更 合并为「变更」
-  var n=(s.added||0)+(s.removed||0)+chg;
+  var toStop=s.toStop||0, fromStop=s.fromStop||0;
+  var n=(s.added||0)+(s.removed||0)+chg+toStop+fromStop;  // 只有停售变动也会弹
   if(!n){ $("changeBanner").hidden=true; return; }
   $("changeBanner").hidden=false;
   $("bannerFrom").textContent="最近 "+count+" 次抓取 · 共 "+total+" 次记录";
   $("bannerSummary").innerHTML=
     '<span class="bs-item bs-add">+'+fmt(s.added)+' 新增</span>'+
     '<span class="bs-item bs-change">±'+fmt(chg)+' 变更</span>'+
-    '<span class="bs-item bs-remove">−'+fmt(s.removed)+' 下架</span>';
+    '<span class="bs-item bs-remove">−'+fmt(s.removed)+' 下架</span>'+
+    '<span class="bs-item bs-in">⛔'+fmt(toStop)+' 业务停售</span>'+
+    '<span class="bs-item bs-out">✅'+fmt(fromStop)+' 恢复订购</span>';
   $("cntAdd").textContent=fmt(s.added);
   $("cntChange").textContent=fmt(chg);
   $("cntRemove").textContent=fmt(s.removed);
+  $("cntToStop").textContent=fmt(toStop);
+  $("cntFromStop").textContent=fmt(fromStop);
   fillChangeList("listAdd",lists.added||[],function(x){return '<b>'+esc(x.title)+'</b><span>'+esc(x.fee||"")+'</span>';});
   // 变更列：价格变更 + 描述变更，按 id 合并展示
   var chgItems=(lists.changed||[]).map(function(x){return {id:x.id,title:x.title,type:"fee",x:x};})
@@ -442,6 +462,16 @@ function showBanner(s,lists,latest,count,total){
     return '<b>'+esc(o.title)+'</b><span class="chg-desc" title="'+esc(tip)+'">'+summary+'</span>';
   });
   fillChangeList("listRemove",lists.removed||[],function(x){return '<b>'+esc(x.title)+'</b><span>'+esc(x.fee||"")+'</span>';});
+  // 停售两类：每条压成两行「套餐名 / 原分类→新分类·资费」与普通列对齐
+  function catRow(cls){
+    return function(x){
+      var clsName=cls==="in"?"cat-in":"cat-out";
+      return '<span class="stop-item"><b>'+esc(x.title)+'</b>'+
+             '<span class="lv2"><span class="'+clsName+'">'+esc(x.oldCat||"—")+' → '+esc(x.newCat||"—")+'</span> · '+esc(x.fee||"")+'</span></span>';
+    };
+  }
+  fillChangeList("listToStop",lists.toStop||[],catRow("in"));
+  fillChangeList("listFromStop",lists.fromStop||[],catRow("out"));
   // 记住本次横幅对应的最新时间，供「知道了」标记已读
   $("changeBanner").setAttribute("data-latest",latest);
 }
@@ -454,6 +484,67 @@ function ackChanges(){
 function fillChangeList(id,arr,fn){
   var el=$(id);
   el.innerHTML=arr.length?arr.map(function(x){return "<li>"+fn(x)+"</li>";}).join(""):"<li style='color:var(--txt-mute)'>无</li>";
+}
+
+/* ---------- 变动记录页：展示近 30 天完整历史（不做未读过滤） ---------- */
+var CP_KIND="all";        // 当前类型筛选
+var CP_QUERY="";          // 当前套餐名搜索
+var CP_META={
+  toStop:{label:"业务停售",cls:"stop"},
+  fromStop:{label:"恢复订购",cls:"resume"},
+  added:{label:"新增",cls:"add"},
+  removed:{label:"下架",cls:"remove"},
+  changed:{label:"改价",cls:"change"},
+  modified:{label:"描述变更",cls:"change"}
+};
+function cpKindsOf(filter){
+  if(filter==="all") return ["toStop","fromStop","added","removed","changed","modified"];
+  if(filter==="changed") return ["changed","modified"];  // 改价/描述合并筛选
+  return [filter];
+}
+function renderChangesPage(){
+  // 概览：聚合全部历史
+  var total={}; ["toStop","fromStop","added","removed","changed","modified"].forEach(function(k){total[k]=0;});
+  HISTORY.forEach(function(r){ var s=r.summary||{}; Object.keys(total).forEach(function(k){ total[k]+=(s[k]||0); }); });
+  var ov=document.createDocumentFragment();
+  [
+    ["toStop","业务停售"],["fromStop","恢复订购"],["added","新增"],
+    ["removed","下架"],["changed","改价/描述"]
+  ].forEach(function(p){
+    var d=document.createElement("div");
+    d.className="cp-ov "+(CP_META[p[0]]?CP_META[p[0]].cls:"");
+    var n=p[0]==="changed" ? total.changed+total.modified : total[p[0]];
+    d.innerHTML='<div class="cp-ov-n">'+fmt(n)+'</div><div class="cp-ov-l">'+p[1]+'</div>';
+    ov.appendChild(d);
+  });
+  $("cpOverview").innerHTML=""; $("cpOverview").appendChild(ov);
+  $("cpUpdated").textContent = HISTORY.length ? ("最近更新 "+HISTORY[0].updated) : "暂无记录";
+  renderCpTimeline();
+}
+function renderCpTimeline(){
+  var box=$("cpTimeline");
+  var kinds=cpKindsOf(CP_KIND);
+  var q=CP_QUERY.toLowerCase();
+  var html="";
+  HISTORY.forEach(function(rec){
+    var groups="";
+    kinds.forEach(function(k){
+      var arr=(rec[k]||[]).filter(function(x){ return !q || String(x.title||"").toLowerCase().indexOf(q)>=0; });
+      if(!arr.length) return;
+      var meta=CP_META[k];
+      var rows=arr.map(function(x){
+        var right="", fee="";
+        if(k==="toStop"||k==="fromStop"){ right=esc(x.oldCat||"—")+' → '+esc(x.newCat||"—"); fee=esc(x.fee||""); }
+        else if(k==="changed"){ right=esc(x.oldFee||"—")+' → '+esc(x.newFee||"—"); }  // 改价：价格变化即资费，不再重复
+        else if(k==="modified"){ right=(x.fields||[]).map(function(f){return '<span class="cp-field">'+esc(f)+'</span>';}).join(""); fee=esc(x.fee||""); }
+        else { fee=esc(x.fee||""); }   // 新增/下架：仅末尾显示一次资费
+        return '<li><b>'+esc(x.title)+'</b><span class="cp-row-r">'+right+'</span><em>'+fee+'</em></li>';
+      }).join("");
+      groups+='<div class="cp-group"><div class="cp-g-head"><span class="cp-tag '+meta.cls+'">'+meta.label+'</span><span>'+arr.length+' 条</span></div><ul>'+rows+'</ul></div>';
+    });
+    if(groups) html+='<div class="cp-day"><div class="cp-day-h"><span>'+esc(rec.updated||"—")+'</span></div>'+groups+'</div>';
+  });
+  box.innerHTML = html || '<div class="cp-empty">没有匹配的变动记录</div>';
 }
 
 /* ---------- 设置面板 ---------- */
@@ -528,7 +619,8 @@ function pollForUpdate(before,btn){
           $("updateTime").textContent="数据更新 "+(l.updated||"—");
           renderStats(l); applyFilter(); renderChange(); resetBtn(btn);
           var s=(l.changes)||{};
-          toast("✓ 抓取完成！新增 "+fmt(s.added)+" / 改价 "+fmt(s.changed)+" / 下架 "+fmt(s.removed),"ok",6000);
+          toast("✓ 抓取完成！新增 "+fmt(s.added)+" / 改价 "+fmt(s.changed)+" / 下架 "+fmt(s.removed)+
+                " / 业务停售 "+fmt(s.toStop||0)+" / 恢复订购 "+fmt(s.fromStop||0),"ok",6000);
         }).catch(function(){ resetBtn(btn); });
       } else {
         if(ticks%2===0) toast("抓取中… 已等待 "+mins+" 分钟","wait",INTERVAL-1000);
@@ -548,6 +640,36 @@ $("bannerHead").addEventListener("click",function(){
   var body=$("bannerBody");
   body.hidden=!body.hidden;
   $("bannerToggle").classList.toggle("open",!body.hidden);
+});
+// 视图切换
+(function(){
+  var tabs=document.querySelectorAll("#viewTabs .vt-item");
+  Array.prototype.forEach.call(tabs,function(btn){
+    btn.addEventListener("click",function(){
+      Array.prototype.forEach.call(tabs,function(b){ b.classList.remove("active"); });
+      btn.classList.add("active");
+      var v=btn.getAttribute("data-view");
+      $("viewList").hidden=(v!=="list");
+      $("viewChanges").hidden=(v!=="changes");
+    });
+  });
+})();
+// 变动记录页：类型筛选
+(function(){
+  var btns=document.querySelectorAll("#cpFilters .cpf");
+  Array.prototype.forEach.call(btns,function(b){
+    b.addEventListener("click",function(){
+      Array.prototype.forEach.call(btns,function(x){ x.classList.remove("active"); });
+      b.classList.add("active");
+      CP_KIND=b.getAttribute("data-kind")||"all";
+      renderCpTimeline();
+    });
+  });
+})();
+// 变动记录页：套餐名搜索
+$("cpSearch").addEventListener("input",function(){
+  CP_QUERY=(this.value||"").trim();
+  renderCpTimeline();
 });
 $("refreshBtn").addEventListener("click",triggerFetch);
 $("settingsBtn").addEventListener("click",openSettings);

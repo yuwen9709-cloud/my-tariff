@@ -33,7 +33,7 @@
     </div>
   </header>
 
-  <!-- 变动横幅 -->
+  <!-- 变动横幅（含新增/变更/下架/业务停售/恢复订购，统一未读标记） -->
   <section class="change-banner glass" id="changeBanner" hidden>
     <div class="banner-head" id="bannerHead">
       <span class="banner-icon">✦</span>
@@ -58,9 +58,25 @@
         <h4><span class="dot dot-remove"></span>下架 <em id="cntRemove">0</em></h4>
         <ul id="listRemove"></ul>
       </div>
+      <div class="change-col">
+        <h4><span class="dot dot-in"></span>业务停售 <em id="cntToStop" class="em-in">0</em></h4>
+        <ul id="listToStop"></ul>
+      </div>
+      <div class="change-col">
+        <h4><span class="dot dot-out"></span>恢复订购 <em id="cntFromStop" class="em-out">0</em></h4>
+        <ul id="listFromStop"></ul>
+      </div>
     </div>
   </section>
 
+  <!-- 视图切换 -->
+  <nav class="view-tabs" id="viewTabs">
+    <button class="vt-item active" data-view="list">资费列表</button>
+    <button class="vt-item" data-view="changes">变动记录</button>
+  </nav>
+
+  <!-- 视图一：资费列表 -->
+  <div class="view" id="viewList">
   <!-- 统计卡片 -->
   <section class="stats" id="statsRow">
     <div class="stat glass">
@@ -158,6 +174,28 @@
     <span id="pageInfoBottom">1 / 1</span>
     <button id="nextPageBottom" class="page-btn" title="下一页">下一页 ›</button>
   </div>
+  </div><!-- /viewList -->
+
+  <!-- 视图二：变动记录 -->
+  <div class="view" id="viewChanges" hidden>
+    <section class="changes-page glass">
+      <div class="cp-head">
+        <h2>数据变动记录</h2>
+        <span id="cpUpdated">—</span>
+      </div>
+      <div class="cp-overview" id="cpOverview"></div>
+      <div class="cp-filters" id="cpFilters">
+        <button class="cpf active" data-kind="all">全部</button>
+        <button class="cpf cpf-stop" data-kind="toStop">⛔ 业务停售</button>
+        <button class="cpf cpf-resume" data-kind="fromStop">✅ 恢复订购</button>
+        <button class="cpf" data-kind="added">+ 新增</button>
+        <button class="cpf" data-kind="removed">− 下架</button>
+        <button class="cpf" data-kind="changed">± 改价/描述</button>
+        <input type="text" class="cp-search" id="cpSearch" placeholder="搜套餐名…" autocomplete="off">
+      </div>
+      <div class="cp-timeline" id="cpTimeline"></div>
+    </section>
+  </div><!-- /viewChanges -->
 
   <footer class="footer">
     <span>江西联通资费观测站 · 数据来自官方资费公示</span>

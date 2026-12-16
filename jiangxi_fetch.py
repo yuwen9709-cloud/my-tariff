@@ -7,7 +7,9 @@
   1. 只抓江西（自动从官方 indexData 取江西 provCode/cityCode）；
   2. 每条业务记录 firstSeen（首次发现日期）：沿用旧快照、新业务写当天，
      优先采用官网 onDate，作为「最新上架」排序依据；
-  3. 抓取前后做 diff，生成 changes.json（新增/下架/改价/描述变更），供前端顶部横幅提示；
+  3. 抓取前后做 diff，生成 changes.json（新增/下架/改价/描述变更/移进停售/移出停售），
+     供前端顶部横幅与变动记录页提示；停售以一级分类全等「停售套餐」判定，
+     移进/移出停售单独成类，并从描述变更中剔除「一级分类」避免重复计数；
      描述变更比对：服务内容/使用范围/有效期/一二级分类/流量/语音/短信，
      归一化去空格标点后取字段级指纹，避免误报；
      并把每次变动追加到 changes_history.json（滚动保留近 30 天），
@@ -16,12 +18,14 @@
 输出文件（均在 --out-dir 下）：
   jiangxi.json    {"scope","items":[{id,title,fee,firstSeen,feeNum,
                    firstLevel,secondLevel,detail}],"timestamp"}
-  changes.json    {"updated","from","summary":{added,removed,changed,modified},
-                   "added":[],"removed":[],"changed":[],"modified":[]}   —— 本次瞬时变动
-  changes_history.json  [{"updated","summary",added/removed/changed/modified:[...]}, ...] —— 近30天变动历史
+  changes.json    {"updated","from","summary":{added,removed,changed,modified,toStop,fromStop},
+                   "added":[],"removed":[],"changed":[],"modified":[],
+                   "toStop":[],"fromStop":[]}   —— 本次瞬时变动
+  changes_history.json  [{"updated","summary",added/removed/changed/modified/toStop/fromStop:[...]}, ...] —— 近30天变动历史
   latest.json     {"scope","name","total","onsale","updated","changes",...}
-  jiangxi_snapshot.json  内部快照（id -> {title,fee,firstSeen,fp,tx}），勿删
+  jiangxi_snapshot.json  内部快照（id -> {title,fee,firstSeen,fp,tx,stop,fl}），勿删
                   fp=字段级描述指纹，tx=原文裁剪片段（用于变更对比展示）
+                  stop=是否停售套餐，fl=一级分类名（用于停售迁移判定与展示）
 
 用法：
   python3 jiangxi_fetch.py --out-dir ./data --workers 3
@@ -220,6 +224,14 @@ _DESC_KEYS = [
 ]
 _NUM_KEYS = [("commonData", "流量"), ("minute", "语音"), ("sms", "短信")]
 _EMPTY_WORDS = {"", "-", "—", "无", "无限制", "暂无", "不限", "none", "null", "n/a"}
+
+# 停售判定：一级分类全等「停售套餐」才算停售（口径严格，避免误伤其它分类）
+STOP_CAT = "停售套餐"
+
+
+def _is_stop(fl):
+    """一级分类是否为停售套餐。"""
+    return (fl or "") == STOP_CAT
 
 
 def _norm_text(v):
@@ -491,12 +503,15 @@ def main():
             on = (it.get("detail") or {}).get("onDate", "")
             fs = on if re.match(r"^\d{4}-\d{2}-\d{2}$", on or "") else today
         it["firstSeen"] = fs
+        fl = it.get("firstLevel", "")
         new_snap[iid] = {"title": it.get("title", ""), "fee": it.get("fee", ""),
                          "firstSeen": fs, "fp": _desc_fingerprint(it),
-                         "tx": _desc_text_clips(it)}
+                         "tx": _desc_text_clips(it),
+                         "stop": _is_stop(fl), "fl": fl}
 
-    # diff：新增 / 下架 / 改价 / 描述变更
+    # diff：新增 / 下架 / 改价 / 描述变更 / 移进停售 / 移出停售
     added, removed, changed, modified = [], [], [], []
+    to_stop, from_stop = [], []
     for it in items:
         iid = str(it["id"])
         if iid not in old_snap:
@@ -510,6 +525,16 @@ def main():
             changed.append({"id": iid, "title": it.get("title", ""),
                             "oldFee": old_snap[iid].get("fee", ""),
                             "newFee": it.get("fee", "")})
+        # 停售迁移：仅当旧快照有 stop 字段（升级后的首轮只建基线，不报迁移）
+        old_stop = old_snap[iid].get("stop")
+        new_stop = new_snap[iid]["stop"]
+        stop_moved = (old_stop is not None and old_stop != new_stop)
+        if stop_moved:
+            old_fl = old_snap[iid].get("fl") or (STOP_CAT if old_stop else "")
+            new_fl = new_snap[iid]["fl"] or (STOP_CAT if new_stop else "")
+            rec = {"id": iid, "title": it.get("title", ""),
+                   "fee": it.get("fee", ""), "oldCat": old_fl, "newCat": new_fl}
+            (to_stop if new_stop else from_stop).append(rec)
         # 描述变更：仅当旧快照有 fp（升级后的首轮只建基线，不报变更）
         old_fp = old_snap[iid].get("fp")
         new_fp = new_snap[iid]["fp"]
@@ -518,6 +543,9 @@ def main():
             for label in set(list(old_fp.keys()) + list(new_fp.keys())):
                 if old_fp.get(label) != new_fp.get(label):
                     diff_fields.append(label)
+            # 停售迁移已单独成类，从描述变更里剔除「一级分类」，避免同一动作重复计数
+            if stop_moved:
+                diff_fields = [f for f in diff_fields if f != "一级分类"]
             if diff_fields:
                 old_tx = old_snap[iid].get("tx") or {}
                 new_tx = new_snap[iid]["tx"]
@@ -546,13 +574,17 @@ def main():
         "updated": now,
         "from": old_ts,
         "firstRun": first_run,
-        "summary": ({"added": 0, "removed": 0, "changed": 0, "modified": 0} if first_run else
+        "summary": ({"added": 0, "removed": 0, "changed": 0, "modified": 0,
+                     "toStop": 0, "fromStop": 0} if first_run else
                     {"added": len(added), "removed": len(removed),
-                     "changed": len(changed), "modified": len(modified)}),
+                     "changed": len(changed), "modified": len(modified),
+                     "toStop": len(to_stop), "fromStop": len(from_stop)}),
         "added": [] if first_run else added[:500],
         "removed": [] if first_run else removed[:500],
         "changed": [] if first_run else changed[:500],
         "modified": [] if first_run else modified[:500],
+        "toStop": [] if first_run else to_stop[:500],
+        "fromStop": [] if first_run else from_stop[:500],
     }
     save_json(os.path.join(out, "changes.json"), changes)
 
@@ -570,6 +602,8 @@ def main():
         "removed": removed[:HISTORY_DETAIL_LIMIT],
         "changed": changed[:HISTORY_DETAIL_LIMIT],
         "modified": modified[:HISTORY_DETAIL_LIMIT],
+        "toStop": to_stop[:HISTORY_DETAIL_LIMIT],
+        "fromStop": from_stop[:HISTORY_DETAIL_LIMIT],
     })
     # 按时间倒序，保留近 HISTORY_DAYS 天、最多 HISTORY_MAX_RECORDS 条
     def _rec_time(r):
@@ -595,7 +629,8 @@ def main():
     save_json(snap_path, new_snap)
 
     print(f"\n== 完成 == 共 {len(items)} 条（在售 {onsale}，0元 {zero}）", flush=True)
-    print(f"变动: 新增 {len(added)} / 下架 {len(removed)} / 改价 {len(changed)} / 描述变更 {len(modified)}", flush=True)
+    print(f"变动: 新增 {len(added)} / 下架 {len(removed)} / 改价 {len(changed)} / 描述变更 {len(modified)} "
+          f"/ 移进停售 {len(to_stop)} / 移出停售 {len(from_stop)}", flush=True)
     print(f"输出: {out}", flush=True)
 
 

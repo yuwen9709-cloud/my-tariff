@@ -462,16 +462,19 @@ function showBanner(s,lists,latest,count,total){
     return '<b>'+esc(o.title)+'</b><span class="chg-desc" title="'+esc(tip)+'">'+summary+'</span>';
   });
   fillChangeList("listRemove",lists.removed||[],function(x){return '<b>'+esc(x.title)+'</b><span>'+esc(x.fee||"")+'</span>';});
-  // 停售两类：每条压成两行「套餐名 / 原分类→新分类·资费」与普通列对齐
+  // 停售两类：一行「套餐名 + 资费」，详情（分类变化）收进隐藏层
+  // 桌面 hover 弹气泡、触屏点按展开，见文件末尾的交互绑定
   function catRow(cls){
+    var clsName=cls==="in"?"cat-in":"cat-out";
     return function(x){
-      var clsName=cls==="in"?"cat-in":"cat-out";
-      return '<span class="stop-item"><b>'+esc(x.title)+'</b>'+
-             '<span class="lv2"><span class="'+clsName+'">'+esc(x.oldCat||"—")+' → '+esc(x.newCat||"—")+'</span> · '+esc(x.fee||"")+'</span></span>';
+      var cat=esc(x.oldCat||"—")+' → '+esc(x.newCat||"—");
+      return '<div class="so-head"><b>'+esc(x.title)+'</b><em>'+esc(x.fee||"")+'</em></div>'+
+             '<div class="so-detail" hidden><span class="'+clsName+'">'+cat+'</span>'+
+             '<span class="so-fee">'+esc(x.fee||"")+'</span></div>';
     };
   }
-  fillChangeList("listToStop",lists.toStop||[],catRow("in"));
-  fillChangeList("listFromStop",lists.fromStop||[],catRow("out"));
+  fillChangeList("listToStop",lists.toStop||[],catRow("in"),"stop-one");
+  fillChangeList("listFromStop",lists.fromStop||[],catRow("out"),"stop-one");
   // 记住本次横幅对应的最新时间，供「知道了」标记已读
   $("changeBanner").setAttribute("data-latest",latest);
 }
@@ -481,9 +484,10 @@ function ackChanges(){
   $("changeBanner").hidden=true;
   toast("已标记已读，有新变动会再提醒","ok");
 }
-function fillChangeList(id,arr,fn){
+function fillChangeList(id,arr,fn,liCls){
   var el=$(id);
-  el.innerHTML=arr.length?arr.map(function(x){return "<li>"+fn(x)+"</li>";}).join(""):"<li style='color:var(--txt-mute)'>无</li>";
+  var tag=liCls?'<li class="'+liCls+'">':'<li>';
+  el.innerHTML=arr.length?arr.map(function(x){return tag+fn(x)+"</li>";}).join(""):"<li style='color:var(--txt-mute)'>无</li>";
 }
 
 /* ---------- 变动记录页：展示近 30 天完整历史（不做未读过滤） ---------- */
@@ -636,11 +640,63 @@ function resetBtn(btn){
 
 /* ---------- 事件绑定 ---------- */
 $("bannerAck").addEventListener("click",function(e){ e.stopPropagation(); ackChanges(); });
-$("bannerHead").addEventListener("click",function(){
+$("bannerHead").addEventListener("click",function(e){
+  // 点停售条目本身不触发横幅展开/收起
+  if(e.target.closest && e.target.closest(".stop-one")) return;
   var body=$("bannerBody");
   body.hidden=!body.hidden;
   $("bannerToggle").classList.toggle("open",!body.hidden);
 });
+
+/* 停售条目详情：桌面 hover 气泡（fixed 浮层，避免被 ul 裁切）；触屏点按 inline 展开 */
+(function(){
+  var canHover=window.matchMedia && window.matchMedia("(hover: hover)").matches;
+  var tip=null;
+  function getTip(){
+    if(!tip){
+      tip=document.createElement("div");
+      tip.className="stop-tip";
+      document.body.appendChild(tip);
+    }
+    return tip;
+  }
+  function showTip(li){
+    var d=li.querySelector(".so-detail"); if(!d) return;
+    var name=li.querySelector(".so-head b");
+    var t=getTip();
+    t.innerHTML=(name?'<b>'+name.innerHTML+'</b>':'')+d.innerHTML;
+    t.classList.add("show");
+    var r=li.getBoundingClientRect();
+    var w=t.offsetWidth, h=t.offsetHeight;
+    var x=Math.max(8,Math.min(r.left, window.innerWidth-w-8));
+    var y=r.top-h-6;
+    if(y<8) y=r.bottom+6;              // 上方空间不足则翻到下方
+    t.style.left=x+"px"; t.style.top=y+"px";
+  }
+  function hideTip(){ if(tip) tip.classList.remove("show"); }
+
+  var banner=$("changeBanner");
+  banner.addEventListener("mouseover",function(e){
+    if(!canHover) return;
+    var li=e.target.closest?e.target.closest(".stop-one"):null;
+    if(li) showTip(li);
+  });
+  banner.addEventListener("mouseout",function(e){
+    if(!canHover) return;
+    var li=e.target.closest?e.target.closest(".stop-one"):null;
+    if(li) hideTip();
+  });
+  banner.addEventListener("click",function(e){
+    var li=e.target.closest?e.target.closest(".stop-one"):null;
+    if(!li) return;
+    if(canHover) return;               // 桌面靠 hover，点击不处理
+    var d=li.querySelector(".so-detail"); if(!d) return;
+    d.hidden=!d.hidden;
+    li.classList.toggle("open",!d.hidden);
+  });
+  window.addEventListener("scroll",hideTip,true);
+})();
+
 // 视图切换
 (function(){
   var tabs=document.querySelectorAll("#viewTabs .vt-item");

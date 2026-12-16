@@ -138,12 +138,33 @@ body{
 .dot-remove{background:var(--red)}
 .dot-in{background:var(--red)}
 .dot-out{background:var(--green)}
-/* 停售条目：两行「套餐名 / 分类箭头·资费」，与普通列等高 */
-.stop-item{display:flex;flex-direction:column;gap:2px;width:100%;min-width:0}
-.stop-item b{color:var(--txt);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.stop-item .lv2{font-size:11px;color:var(--txt-mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.stop-item .cat-in{color:var(--red);font-weight:600}
-.stop-item .cat-out{color:var(--green);font-weight:600}
+/* 停售条目：一行「套餐名 + 资费」，详情桌面 hover 气泡 / 触屏点按展开 */
+.stop-one{display:block}
+.so-head{display:flex;justify-content:space-between;align-items:center;gap:6px}
+.so-head b{color:var(--txt);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.so-head em{font-style:normal;color:var(--txt-mute);font-size:11.5px;white-space:nowrap;flex-shrink:0}
+.so-detail{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:6px;padding:7px 9px;
+  border-radius:7px;background:rgba(124,92,214,.07);font-size:11px;line-height:1.6}
+.so-detail .cat-in{color:var(--red);font-weight:600}
+.so-detail .cat-out{color:var(--green);font-weight:600}
+.so-fee{color:var(--txt-dim)}
+/* 桌面 hover 气泡（fixed 浮层，避免被列表 overflow 裁切） */
+.stop-tip{position:fixed;z-index:999;pointer-events:none;opacity:0;visibility:hidden;
+  max-width:280px;background:rgba(38,42,58,.96);color:#fff;border-radius:8px;
+  padding:9px 12px;font-size:11.5px;line-height:1.7;white-space:nowrap;
+  box-shadow:0 8px 24px rgba(30,35,60,.28);transition:opacity .14s}
+.stop-tip.show{opacity:1;visibility:visible}
+.stop-tip b{display:block;color:#fff;font-size:12px;margin-bottom:3px}
+.stop-tip span{display:block}
+.stop-tip .cat-in{color:#ff8b8b;font-weight:600}
+.stop-tip .cat-out{color:#7ee0b5;font-weight:600}
+.stop-tip .so-fee{color:#c8cddd}
+/* 触屏：点按展开，资费后加展开指示 */
+@media (hover:none){
+  .stop-one{cursor:pointer}
+  .so-head em::after{content:" ▾"}
+  .stop-one.open .so-head em::after{content:" ▴"}
+}
 /* 明细滚动条：默认隐藏，hover 才淡入（避免常驻占宽） */
 .change-col ul{list-style:none;max-height:220px;overflow:auto;scrollbar-width:thin;scrollbar-color:transparent transparent}
 .change-col ul::-webkit-scrollbar{width:6px;background:transparent}

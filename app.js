@@ -550,8 +550,10 @@ function renderCpTimeline(){
           var det=fs.map(function(f){
             return '<span class="df-item"><b class="df-k">'+esc(f)+'</b><i class="df-old">'+esc(ov[f]||"—")+'</i> → <i class="df-new">'+esc(nv[f]||"—")+'</i></span>';
           }).join("") || '<span class="df-item">（无字段详情）</span>';
-          return '<li class="cp-mod"><span class="stop-one"><span class="so-head"><b>'+esc(x.title)+'</b><em>'+esc(x.fee||"")+'</em></span>'+
-                 '<span class="so-detail" hidden>'+det+'</span></span></li>';
+          // 详情直接铺在同一行后方（右侧空白区），不再折叠；长文本由 CSS 省略+气泡兜底
+          return '<li class="cp-mod"><b class="cm-name">'+esc(x.title)+'</b>'+
+                 '<span class="cm-detail">'+det+'</span>'+
+                 '<em class="cm-fee">'+esc(x.fee||"")+'</em></li>';
         }
         var right="", fee="";
         if(k==="toStop"||k==="fromStop"){ right=esc(x.oldCat||"—")+' → '+esc(x.newCat||"—"); fee=esc(x.fee||""); }
@@ -670,7 +672,7 @@ $("bannerHead").addEventListener("click",function(e){
   $("bannerToggle").classList.toggle("open",!body.hidden);
 });
 
-/* 条目详情（横幅停售 + 变动页描述变更）：桌面 hover 气泡（fixed 浮层，避免被 ul 裁切）；触屏点按 inline 展开 */
+/* 详情气泡：横幅停售条目(折叠，hover/点按)；变动页描述变更详情已同行显示，仅在文本被省略时 hover 看全文 */
 (function(){
   var canHover=window.matchMedia && window.matchMedia("(hover: hover)").matches;
   var tip=null;
@@ -682,13 +684,9 @@ $("bannerHead").addEventListener("click",function(e){
     }
     return tip;
   }
-  function showTip(li){
-    var d=li.querySelector(".so-detail"); if(!d) return;
-    var name=li.querySelector(".so-head b");
-    var t=getTip();
-    t.innerHTML=(name?'<b>'+name.innerHTML+'</b>':'')+d.innerHTML;
+  function placeTip(anchor,t){
     t.classList.add("show");
-    var r=li.getBoundingClientRect();
+    var r=anchor.getBoundingClientRect();
     var w=t.offsetWidth, h=t.offsetHeight;
     var x=Math.max(8,Math.min(r.left, window.innerWidth-w-8));
     var y=r.top-h-6;
@@ -696,29 +694,61 @@ $("bannerHead").addEventListener("click",function(e){
     t.style.left=x+"px"; t.style.top=y+"px";
   }
   function hideTip(){ if(tip) tip.classList.remove("show"); }
+  // 横幅停售条目：详情折叠在 .so-detail 里
+  function showStopTip(li){
+    var d=li.querySelector(".so-detail"); if(!d) return;
+    var name=li.querySelector(".so-head b");
+    var t=getTip();
+    t.innerHTML=(name?'<b>'+name.innerHTML+'</b>':'')+d.innerHTML;
+    placeTip(li,t);
+  }
+  // 变动页描述变更：详情已显示，只有 .df-item 被省略时才弹气泡看全文
+  function showModTip(li){
+    var det=li.querySelector(".cm-detail"); if(!det) return;
+    var items=det.querySelectorAll(".df-item");
+    var clipped=false;
+    Array.prototype.forEach.call(items,function(it){ if(it.scrollWidth>it.clientWidth+1) clipped=true; });
+    if(!clipped) return;               // 没省略就不打扰
+    var name=li.querySelector(".cm-name");
+    var t=getTip();
+    t.innerHTML=(name?'<b>'+name.textContent+'</b>':'')+det.innerHTML;
+    placeTip(li,t);
+  }
 
-  // 两个容器都支持：横幅(停止/恢复) + 变动记录页(描述变更)
-  ["changeBanner","cpTimeline"].forEach(function(hostId){
-    var host=$(hostId); if(!host) return;
-    host.addEventListener("mouseover",function(e){
+  // 横幅：停售/恢复条目（折叠详情）
+  var banner=$("changeBanner");
+  if(banner){
+    banner.addEventListener("mouseover",function(e){
       if(!canHover) return;
       var li=e.target.closest?e.target.closest(".stop-one"):null;
-      if(li) showTip(li);
+      if(li) showStopTip(li);
     });
-    host.addEventListener("mouseout",function(e){
+    banner.addEventListener("mouseout",function(e){
       if(!canHover) return;
-      var li=e.target.closest?e.target.closest(".stop-one"):null;
-      if(li) hideTip();
+      if(e.target.closest&&e.target.closest(".stop-one")) hideTip();
     });
-    host.addEventListener("click",function(e){
+    banner.addEventListener("click",function(e){
       var li=e.target.closest?e.target.closest(".stop-one"):null;
       if(!li) return;
-      if(canHover) return;               // 桌面靠 hover，点击不处理
+      if(canHover) return;
       var d=li.querySelector(".so-detail"); if(!d) return;
       d.hidden=!d.hidden;
       li.classList.toggle("open",!d.hidden);
     });
-  });
+  }
+  // 变动记录页：描述变更条目（同行详情，省略时看全文）
+  var cp=$("cpTimeline");
+  if(cp){
+    cp.addEventListener("mouseover",function(e){
+      if(!canHover) return;
+      var li=e.target.closest?e.target.closest(".cp-mod"):null;
+      if(li) showModTip(li); else hideTip();
+    });
+    cp.addEventListener("mouseout",function(e){
+      if(!canHover) return;
+      if(e.target.closest&&e.target.closest(".cp-mod")) hideTip();
+    });
+  }
   window.addEventListener("scroll",hideTip,true);
 })();
 

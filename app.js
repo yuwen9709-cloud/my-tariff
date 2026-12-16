@@ -433,12 +433,18 @@ function showBanner(s,lists,latest,count,total){
   if(!n){ $("changeBanner").hidden=true; return; }
   $("changeBanner").hidden=false;
   $("bannerFrom").textContent="最近 "+count+" 次抓取 · 共 "+total+" 次记录";
-  $("bannerSummary").innerHTML=
-    '<span class="bs-item bs-add">+'+fmt(s.added)+' 新增</span>'+
-    '<span class="bs-item bs-change">±'+fmt(chg)+' 变更</span>'+
-    '<span class="bs-item bs-remove">−'+fmt(s.removed)+' 下架</span>'+
-    '<span class="bs-item bs-in">⛔'+fmt(toStop)+' 业务停售</span>'+
-    '<span class="bs-item bs-out">✅'+fmt(fromStop)+' 恢复订购</span>';
+  // 胶囊与明细列：只显示本次有变动（>0）的类别，0 项不占位
+  var bs=[];
+  if(s.added>0)   bs.push('<span class="bs-item bs-add">+'+fmt(s.added)+' 新增</span>');
+  if(chg>0)       bs.push('<span class="bs-item bs-change">±'+fmt(chg)+' 变更</span>');
+  if(s.removed>0) bs.push('<span class="bs-item bs-remove">−'+fmt(s.removed)+' 下架</span>');
+  if(toStop>0)    bs.push('<span class="bs-item bs-in">⛔'+fmt(toStop)+' 业务停售</span>');
+  if(fromStop>0)  bs.push('<span class="bs-item bs-out">✅'+fmt(fromStop)+' 恢复订购</span>');
+  $("bannerSummary").innerHTML=bs.join("");
+  var colCounts={added:s.added||0,changed:chg,removed:s.removed||0,toStop:toStop,fromStop:fromStop};
+  Array.prototype.forEach.call($("bannerBody").querySelectorAll(".change-col"),function(col){
+    col.hidden=!(colCounts[col.getAttribute("data-kind")]>0);
+  });
   $("cntAdd").textContent=fmt(s.added);
   $("cntChange").textContent=fmt(chg);
   $("cntRemove").textContent=fmt(s.removed);

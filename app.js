@@ -702,13 +702,9 @@ $("bannerHead").addEventListener("click",function(e){
     t.innerHTML=(name?'<b>'+name.innerHTML+'</b>':'')+d.innerHTML;
     placeTip(li,t);
   }
-  // 变动页描述变更：详情已显示，只有 .df-item 被省略时才弹气泡看全文
+  // 变动页描述变更：悬停任意条目都弹气泡看完整详情（同行显示可能省略套餐名或字段）
   function showModTip(li){
     var det=li.querySelector(".cm-detail"); if(!det) return;
-    var items=det.querySelectorAll(".df-item");
-    var clipped=false;
-    Array.prototype.forEach.call(items,function(it){ if(it.scrollWidth>it.clientWidth+1) clipped=true; });
-    if(!clipped) return;               // 没省略就不打扰
     var name=li.querySelector(".cm-name");
     var t=getTip();
     t.innerHTML=(name?'<b>'+name.textContent+'</b>':'')+det.innerHTML;
@@ -736,17 +732,21 @@ $("bannerHead").addEventListener("click",function(e){
       li.classList.toggle("open",!d.hidden);
     });
   }
-  // 变动记录页：描述变更条目（同行详情，省略时看全文）
+  // 变动记录页：描述变更条目（同行详情，hover 看完整原文）
+  // 不依赖 canHover：混合设备/触屏笔记本上鼠标仍可用，避免误判导致 hover 失效
   var cp=$("cpTimeline");
   if(cp){
     cp.addEventListener("mouseover",function(e){
-      if(!canHover) return;
       var li=e.target.closest?e.target.closest(".cp-mod"):null;
-      if(li) showModTip(li); else hideTip();
+      if(li) showModTip(li);
     });
     cp.addEventListener("mouseout",function(e){
-      if(!canHover) return;
-      if(e.target.closest&&e.target.closest(".cp-mod")) hideTip();
+      var li=e.target.closest?e.target.closest(".cp-mod"):null;
+      if(!li) return;
+      // 鼠标仍在同一条目内部（子元素之间移动）时不隐藏，避免气泡一闪而过
+      var to=e.relatedTarget;
+      if(to && li.contains(to)) return;
+      hideTip();
     });
   }
   window.addEventListener("scroll",hideTip,true);

@@ -224,30 +224,31 @@ body{
   color:var(--violet);font-size:11.5px;font-weight:600;font-family:inherit;transition:.2s}
 .cp-more:hover{background:rgba(124,92,214,.12);border-color:var(--violet)}
 .cp-rest{margin-top:2px}
-/* 变动记录·描述变更条目：收起态一行省略，点击整行展开为完整多行 */
+/* 变动记录·描述变更：收起态一行摘要，点击整行展开为「字段/变更前/变更后」表格 */
 .cp-mod{flex-wrap:nowrap!important;gap:12px;cursor:pointer;transition:background .15s;border-radius:8px}
 .cp-mod:hover{background:rgba(124,92,214,.05)}
-.cm-name{flex:0 0 300px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+.cm-head{display:flex;align-items:center;gap:10px;flex:1;min-width:0}
+.cm-name{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
   color:var(--txt);font-weight:600}
-.cm-detail{flex:1;display:flex;align-items:center;gap:4px 14px;flex-wrap:nowrap;min-width:0;overflow:hidden}
+.cm-sum{flex:0 0 auto;font-size:11px;color:var(--violet);font-weight:600;
+  padding:1px 8px;border-radius:6px;background:rgba(124,92,214,.12);white-space:nowrap}
 .cm-fee{flex:0 0 auto;color:var(--txt-dim);font-weight:600;white-space:nowrap}
 .cm-fee::after{content:" ▾";color:var(--txt-mute);font-weight:400}
 .cp-mod.open .cm-fee::after{content:" ▴"}
-.df-item{display:inline-flex;align-items:center;gap:5px;min-width:0;flex-shrink:1;
-  white-space:nowrap;line-height:1.6;font-size:11px}
-.df-item .df-k{color:var(--violet);font-weight:700;flex-shrink:0}
-.df-item .df-old{color:var(--txt-mute);text-decoration:line-through;font-style:normal;
-  min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.df-item .df-new{color:var(--green);font-weight:600;font-style:normal;
-  min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-/* 展开态：套餐名独占一行，详情字段占满整行并折行，长文本完整显示不被裁切 */
-.cp-mod.open{flex-wrap:wrap!important;gap:4px;padding:8px 4px;background:rgba(124,92,214,.06)}
-.cp-mod.open .cm-name{flex:1 1 100%;white-space:normal;overflow:visible;text-overflow:clip}
-.cp-mod.open .cm-detail{flex:1 1 100%;flex-wrap:wrap;gap:5px 14px;overflow:visible;margin-top:3px}
-.cp-mod.open .df-item{flex:1 1 100%;min-width:0;max-width:100%;white-space:normal;overflow:visible;
-  align-items:flex-start;flex-wrap:wrap;overflow-wrap:anywhere}
-.cp-mod.open .df-item .df-old,.cp-mod.open .df-item .df-new{flex:0 1 auto;min-width:0;white-space:normal;
-  overflow:visible;text-overflow:clip;overflow-wrap:anywhere;word-break:break-word}
+/* 展开态：表格铺开，每个单元格独立折行，长文本完整显示不被裁 */
+.cp-mod.open{flex-wrap:wrap!important;gap:8px;padding:6px 4px;background:rgba(124,92,214,.06)}
+.cp-mod.open .cm-sum{display:none}
+.cm-table{display:none;width:100%;border-collapse:collapse;font-size:11px;table-layout:fixed}
+.cp-mod.open .cm-table{display:table}
+.cm-table th{font-size:10.5px;font-weight:700;text-align:left;padding:6px 10px;
+  color:var(--txt-dim);background:rgba(124,92,214,.07);border-bottom:1px solid var(--stroke)}
+.cm-table th:first-child{width:74px}
+.cm-table td{padding:7px 10px;vertical-align:top;border-bottom:1px solid rgba(120,130,160,.1);
+  overflow-wrap:anywhere;word-break:break-word;line-height:1.6}
+.cm-table tr:last-child td{border-bottom:none}
+.cm-table .ct-k{color:var(--violet);font-weight:700;white-space:nowrap}
+.cm-table .ct-old{color:var(--txt-mute)}
+.cm-table .ct-new{color:var(--green);font-weight:600}
 .cp-mod.open .cm-fee{flex:1 1 100%;text-align:right;margin-top:2px}
 .cp-empty{text-align:center;color:var(--txt-mute);font-size:13px;padding:40px 0}
 
@@ -432,13 +433,12 @@ select option{background:#fff;color:var(--txt)}
   .banner-head{gap:10px;padding:13px 14px}
   .cp-overview{grid-template-columns:repeat(3,1fr);gap:9px}
   .cp-search{margin-left:0;width:100%}
-  /* 描述变更：窄屏收起态换行紧凑显示（仍省略），展开态复用 .cp-mod.open 完整显示 */
+  /* 描述变更：窄屏收起态紧凑，展开表格列宽/字号收紧 */
   .cp-mod{gap:4px 8px}
+  .cm-head{gap:6px}
   .cm-name{flex:1 1 auto;font-size:12.5px}
-  .cm-detail{flex:1 1 100%;gap:4px 12px;margin-top:2px;order:3}
-  .cm-fee{order:2}
-  .cp-mod.open .cm-name{flex:1 1 100%}
-  .cp-mod.open .cm-detail{flex:1 1 100%;order:3}
+  .cm-table th:first-child{width:56px}
+  .cm-table th,.cm-table td{padding:6px 7px;font-size:10.5px}
   .filter-row{flex-wrap:wrap}
   .filter-row-2 select{min-width:calc(50% - 6px)}
   .topbar{padding:16px}

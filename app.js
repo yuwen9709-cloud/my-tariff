@@ -547,13 +547,19 @@ function renderCpTimeline(){
       function rowHtml(x){
         if(k==="modified"){
           var fs=x.fields||[], ov=x.old||{}, nv=x.new||{};
-          var det=fs.map(function(f){
-            return '<span class="df-item"><b class="df-k">'+esc(f)+'</b><i class="df-old">'+esc(ov[f]||"—")+'</i> → <i class="df-new">'+esc(nv[f]||"—")+'</i></span>';
-          }).join("") || '<span class="df-item">（无字段详情）</span>';
-          // 详情直接铺在同一行后方（右侧空白区），不再折叠；长文本由 CSS 省略+气泡兜底
-          return '<li class="cp-mod"><b class="cm-name">'+esc(x.title)+'</b>'+
-                 '<span class="cm-detail">'+det+'</span>'+
-                 '<em class="cm-fee">'+esc(x.fee||"")+'</em></li>';
+          var rows=fs.map(function(f){
+            return '<tr><td class="ct-k">'+esc(f)+'</td>'+
+                   '<td class="ct-old">'+esc(ov[f]||"—")+'</td>'+
+                   '<td class="ct-new">'+esc(nv[f]||"—")+'</td></tr>';
+          }).join("") || '<tr><td class="ct-k" colspan="3">（无字段详情）</td></tr>';
+          // 收起态一行摘要；点击展开为「字段 / 变更前 / 变更后」三列表格
+          return '<li class="cp-mod">'+
+                 '<div class="cm-head"><b class="cm-name">'+esc(x.title)+'</b>'+
+                   '<span class="cm-sum">'+fs.length+' 项变更</span>'+
+                   '<em class="cm-fee">'+esc(x.fee||"")+'</em></div>'+
+                 '<table class="cm-table"><thead><tr>'+
+                   '<th>字段</th><th>变更前</th><th>变更后</th></tr></thead>'+
+                 '<tbody>'+rows+'</tbody></table></li>';
         }
         var right="", fee="";
         if(k==="toStop"||k==="fromStop"){ right=esc(x.oldCat||"—")+' → '+esc(x.newCat||"—"); fee=esc(x.fee||""); }

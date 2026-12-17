@@ -165,22 +165,20 @@ body{
 .chg-desc{display:flex;flex-wrap:wrap;gap:4px;justify-content:flex-end;cursor:help}
 .chg-field{font-size:11px;line-height:1.6;padding:1px 7px;border-radius:5px;background:rgba(79,70,229,.09);
   color:var(--violet);font-weight:600;white-space:nowrap}
-/* 横幅·变更对比：点击整行展开与变动记录页同款三列表格 */
+/* 横幅·变更对比：点击整行弹出「仅三列表格」的详情弹窗 */
 .desc-one{display:block!important;cursor:pointer;border-radius:8px}
+.desc-one:hover{background:rgba(124,92,214,.05)}
 .desc-one .cm-head{gap:6px}
 .desc-one .cm-head b{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .desc-one .cm-sum{margin-left:auto}
-.desc-one.open{background:rgba(124,92,214,.06);padding:5px 6px}
-.desc-one.open .cm-sum{display:none}
-.desc-one.open .cm-fee::after{content:" ▴"}
-.desc-one.open .cm-table{display:table;margin-top:6px}
-/* 横幅列较窄，表格字号/内边距收紧 */
-.desc-one .cm-table{font-size:10.5px}
-.desc-one .cm-table th:first-child{width:56px}
-.desc-one .cm-table th,.desc-one .cm-table td{padding:5px 6px}
-/* 展开时该列占满整行、解除 220px 高度限制，保证长表格完整可见 */
-.change-col:has(.desc-one.open){grid-column:1/-1}
-.change-col ul:has(.desc-one.open){max-height:none;overflow:visible}
+
+/* 变更详情弹窗：整屏遮罩居中，卡片里只有一张表；点空白处关闭 */
+.cd-mask{position:fixed;inset:0;z-index:120;display:flex;align-items:center;justify-content:center;
+  padding:18px;background:rgba(35,42,61,.34);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
+.cd-card{width:min(720px,100%);max-height:80vh;overflow:auto;border-radius:18px;padding:8px;
+  background:rgba(255,255,255,.94);border:1px solid rgba(255,255,255,.95);
+  box-shadow:0 26px 70px rgba(35,42,61,.32);scrollbar-width:thin}
+.cd-card .cm-table{display:table}
 
 /* 视图切换 Tab */
 .view-tabs{display:flex;gap:4px;margin-bottom:18px;border-bottom:1px solid var(--stroke)}

@@ -464,14 +464,14 @@ function showBanner(s,lists,latest,count,total){
              '<td class="ct-old">'+esc((x.old||{})[f]||"—")+'</td>'+
              '<td class="ct-new">'+esc((x.new||{})[f]||"—")+'</td></tr>';
     }).join("") || '<tr><td class="ct-k" colspan="3">（无字段详情）</td></tr>';
-    // 与变动记录页一致：点击整行展开「字段/变更前/变更后」三列表格，长文本完整折行
+    // 表格只作为数据载体放进 template，点击整行时弹出「仅三列表格」的详情弹窗
     return {cls:"desc-one",html:
       '<div class="cm-head"><b>'+esc(o.title)+'</b>'+
         '<span class="cm-sum">'+fields.length+' 项变更</span>'+
         '<em class="cm-fee"></em></div>'+
-      '<table class="cm-table"><thead><tr>'+
+      '<template class="cd-tpl"><table class="cm-table"><thead><tr>'+
         '<th>字段</th><th>变更前</th><th>变更后</th></tr></thead>'+
-      '<tbody>'+rows+'</tbody></table>'};
+      '<tbody>'+rows+'</tbody></table></template>'};
   });
   fillChangeList("listRemove",lists.removed||[],function(x){return '<b>'+esc(x.title)+'</b><span>'+esc(x.fee||"")+'</span>';});
   // 停售两类：一行「套餐名 + 资费」，详情（分类变化）收进隐藏层
@@ -678,6 +678,23 @@ function resetBtn(btn){
   var lb=$("refreshBtn .btn-label"); if(lb) lb.textContent="刷新数据";
 }
 
+/* 变更详情弹窗：只放一张三列表格，点击空白处（遮罩）关闭 */
+function openChangeDetail(html){
+  var m=$("cdMask"); if(!m) return;
+  $("cdCard").innerHTML=html;
+  m.hidden=false;
+  document.body.style.overflow="hidden";
+}
+function closeChangeDetail(){
+  var m=$("cdMask"); if(!m) return;
+  m.hidden=true;
+  $("cdCard").innerHTML="";
+  document.body.style.overflow="";
+}
+$("cdMask").addEventListener("click",function(e){
+  if(e.target===$("cdMask")) closeChangeDetail();   // 只点空白处关闭，点表格内部不关
+});
+
 /* ---------- 事件绑定 ---------- */
 $("bannerAck").addEventListener("click",function(e){ e.stopPropagation(); ackChanges(); });
 $("bannerHead").addEventListener("click",function(e){
@@ -695,10 +712,11 @@ $("bannerHead").addEventListener("click",function(e){
   if(banner){
     banner.addEventListener("click",function(e){
       var t=e.target;
-      // 变更对比条目：点击整行 toggle .open，表格由 CSS 展开（同变动记录页）
+      // 变更对比条目：点击整行弹出「仅三列表格」的详情弹窗
       if(t.closest && t.closest(".desc-one")){
         var dl=t.closest(".desc-one");
-        dl.classList.toggle("open");
+        var tpl=dl.querySelector(".cd-tpl");
+        if(tpl) openChangeDetail(tpl.innerHTML);
         e.stopPropagation();
         return;
       }

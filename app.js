@@ -375,10 +375,38 @@ function hasAny(r){ var s=r.summary||{}; return ALL_KINDS.some(function(k){ retu
 
 var HISTORY=[];   // 完整变动历史（供「变动记录」页使用，不做未读过滤）
 
+/* 停售/恢复优先：出现在 toStop/fromStop 的业务，其余类别一律忽略。
+   兼容脚本修复前写下的历史脏数据；同步修正 summary，保证概览数字与明细条数一致。
+   ids 可由 sanitizeHistory 跨记录传入，实现全局去重（与横幅 aggregate 同规则）。 */
+function dedupeStopRec(rec, ids){
+  var stopIds=ids||{};
+  if(!ids) (rec.toStop||[]).concat(rec.fromStop||[]).forEach(function(x){ if(x&&x.id) stopIds[x.id]=1; });
+  if(!Object.keys(stopIds).length) return rec;
+  var drop=function(arr){ return (arr||[]).filter(function(x){ return !(x&&stopIds[x.id]); }); };
+  var c=drop(rec.changed), m=drop(rec.modified);
+  var dc=(rec.changed||[]).length-c.length, dm=(rec.modified||[]).length-m.length;
+  if(!dc&&!dm) return rec;
+  var s={}; Object.keys(rec.summary||{}).forEach(function(k){ s[k]=rec.summary[k]; });
+  s.changed=Math.max(0,(s.changed||0)-dc);
+  s.modified=Math.max(0,(s.modified||0)-dm);
+  return {updated:rec.updated,from:rec.from,summary:s,
+          added:rec.added||[],removed:rec.removed||[],changed:c,modified:m,
+          toStop:rec.toStop||[],fromStop:rec.fromStop||[]};
+}
+function sanitizeHistory(hist){
+  hist=hist||[];
+  var ids={};
+  hist.forEach(function(r){
+    (r.toStop||[]).concat(r.fromStop||[]).forEach(function(x){ if(x&&x.id) ids[x.id]=1; });
+  });
+  return hist.map(function(r){ return dedupeStopRec(r, ids); });
+}
+
 function renderChange(){
   // 优先读变动历史；历史文件不存在时回退到本次 changes.json（兼容旧数据）
   loadJson("changes_history.json").then(function(hist){
     if(Array.isArray(hist) && hist.length){
+      hist=sanitizeHistory(hist);
       HISTORY=hist;
       renderFromHistory(hist);
     } else {
@@ -397,15 +425,25 @@ function pendingRecords(hist, seen, hasFn){
 }
 // 把多条记录按 KINDS 聚合计数 + 明细（按 id 去重、限量）
 function aggregate(histRecords, KINDS){
+  // 停售/恢复优先：跨记录收集这些 id，其余类别里出现同一业务一律忽略
+  var stopIds={}, seq=0;
+  histRecords.forEach(function(r){
+    (r.toStop||[]).concat(r.fromStop||[]).forEach(function(it){ if(it&&it.id) stopIds[it.id]=1; });
+  });
   var agg={}, lists={};
   KINDS.forEach(function(k){ agg[k]=0; lists[k]=[]; });
   histRecords.forEach(function(r){
-    var s=r.summary||{};
-    KINDS.forEach(function(k){ agg[k]+=(s[k]||0); (r[k]||[]).forEach(function(it){ lists[k].push(it); }); });
+    KINDS.forEach(function(k){
+      (r[k]||[]).forEach(function(it){
+        if((k==="changed"||k==="modified") && it && stopIds[it.id]) return;
+        lists[k].push(it);
+      });
+    });
   });
   KINDS.forEach(function(k){
-    var m={}; lists[k].forEach(function(it){ m[it.id]=it; });
+    var m={}; lists[k].forEach(function(it){ m[(it&&it.id)?it.id:("_n"+(++seq))]=it; });
     lists[k]=Object.keys(m).map(function(id){return m[id];}).slice(0,500);
+    agg[k]=lists[k].length;   // 按去重后明细计数，与下方渲染条数严格一致
   });
   return {agg:agg,lists:lists};
 }
@@ -420,6 +458,7 @@ function renderFromHistory(hist){
 
 function renderFromSingle(d){
   if(!d){ loadJson("changes.json").then(renderFromSingle).catch(function(){}); return; }
+  d=dedupeStopRec(d);   // 回退到单条 changes.json 时同样做停售优先去重（幂等）
   var s=d.summary||{};
   showBanner(s,{added:d.added||[],removed:d.removed||[],changed:d.changed||[],
                 modified:d.modified||[],toStop:d.toStop||[],fromStop:d.fromStop||[]},

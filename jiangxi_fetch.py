@@ -9,7 +9,8 @@
      优先采用官网 onDate，作为「最新上架」排序依据；
   3. 抓取前后做 diff，生成 changes.json（新增/下架/改价/描述变更/移进停售/移出停售），
      供前端顶部横幅与变动记录页提示；停售以一级分类全等「停售套餐」判定，
-     移进/移出停售单独成类，并从描述变更中剔除「一级分类」避免重复计数；
+     移进/移出停售单独成类且优先：命中迁移的业务不再计入改价与描述变更，
+     避免同一业务既在「业务停售/恢复订购」又在「变更」区重复展示；
      描述变更比对：服务内容/使用范围/有效期/一二级分类/流量/语音/短信，
      归一化去空格标点后取字段级指纹，避免误报；
      并把每次变动追加到 changes_history.json（滚动保留近 30 天），
@@ -520,14 +521,7 @@ def main():
             added.append({"id": iid, "title": it.get("title", ""),
                           "fee": it.get("fee", ""), "firstSeen": it["firstSeen"]})
             continue
-        # 改价
-        of = _fee_num(old_snap[iid].get("fee"))
-        nf = it.get("feeNum")
-        if of is not None and nf is not None and abs(of - nf) > 0.001:
-            changed.append({"id": iid, "title": it.get("title", ""),
-                            "oldFee": old_snap[iid].get("fee", ""),
-                            "newFee": it.get("fee", "")})
-        # 停售迁移：仅当旧快照有 stop 字段（升级后的首轮只建基线，不报迁移）
+        # 停售/恢复迁移：仅当旧快照有 stop 字段（升级后的首轮只建基线，不报迁移）
         old_stop = old_snap[iid].get("stop")
         new_stop = new_snap[iid]["stop"]
         stop_moved = (old_stop is not None and old_stop != new_stop)
@@ -537,6 +531,15 @@ def main():
             rec = {"id": iid, "title": it.get("title", ""),
                    "fee": it.get("fee", ""), "oldCat": old_fl, "newCat": new_fl}
             (to_stop if new_stop else from_stop).append(rec)
+            # 停售/恢复已单独成类：同一业务不再计入改价与描述变更，避免两个区重复展示
+            continue
+        # 改价
+        of = _fee_num(old_snap[iid].get("fee"))
+        nf = it.get("feeNum")
+        if of is not None and nf is not None and abs(of - nf) > 0.001:
+            changed.append({"id": iid, "title": it.get("title", ""),
+                            "oldFee": old_snap[iid].get("fee", ""),
+                            "newFee": it.get("fee", "")})
         # 描述变更：仅当旧快照有 fp（升级后的首轮只建基线，不报变更）
         old_fp = old_snap[iid].get("fp")
         new_fp = new_snap[iid]["fp"]
@@ -545,9 +548,6 @@ def main():
             for label in set(list(old_fp.keys()) + list(new_fp.keys())):
                 if old_fp.get(label) != new_fp.get(label):
                     diff_fields.append(label)
-            # 停售迁移已单独成类，从描述变更里剔除「一级分类」，避免同一动作重复计数
-            if stop_moved:
-                diff_fields = [f for f in diff_fields if f != "一级分类"]
             if diff_fields:
                 old_tx = old_snap[iid].get("tx") or {}
                 new_tx = new_snap[iid]["tx"]

@@ -61,6 +61,8 @@ FALLBACK = ("075", "750", "2")  # provCode, cityCode, tariffAttributes
 HISTORY_DAYS = 30          # 变动历史保留天数
 HISTORY_MAX_RECORDS = 120  # 变动历史最多条数（防止文件过大）
 HISTORY_DETAIL_LIMIT = 100000  # 每条历史里各类变动明细上限：设得足够大=全量保留，保证明细条数与 summary 计数一致（前端「变动记录」页可看全）
+CONVERGE_MAX_NEW = 2    # 单轮新增 ≤ 此值视为「低产出」（尾部长尾，继续跑也捞不到几条）
+CONVERGE_ROUNDS = 2     # 连续 N 轮低产出即提前收敛，跳过后续空转轮次
 
 FEE_SEGMENTS = [(0, 30), (30, 60), (60, 100), (100, 150), (150, 200),
                 (200, 300), (300, 500), (500, 999999)]
@@ -378,7 +380,7 @@ def fetch_jiangxi(prov, city, attr, args):
 
     tested = set()
     round_no = 0
-    zero_rounds = 0
+    low_rounds = 0
     while round_no < args.max_rounds:
         new_chars = sorted(_title_chars(seen) - tested - STOP_CHARS - set(SEED_CHARS))
         pending = [c for c in SEED_CHARS if c not in tested]
@@ -405,13 +407,13 @@ def fetch_jiangxi(prov, city, attr, args):
         print(f"  第{round_no+1}轮 测{len(batch)}字: +{added_round}, "
               f"累计 {len(seen)}, 请求{fetcher.requests}", flush=True)
 
-        if added_round == 0:
-            zero_rounds += 1
-            if zero_rounds >= 2:
-                print(f"  连续 {zero_rounds} 轮无新增，提前收敛", flush=True)
+        if added_round <= CONVERGE_MAX_NEW:
+            low_rounds += 1
+            if low_rounds >= CONVERGE_ROUNDS:
+                print(f"  连续 {low_rounds} 轮新增≤{CONVERGE_MAX_NEW}，提前收敛", flush=True)
                 break
         else:
-            zero_rounds = 0
+            low_rounds = 0
         round_no += 1
 
     if not args.no_detail and seen:

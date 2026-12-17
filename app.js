@@ -459,13 +459,19 @@ function showBanner(s,lists,latest,count,total){
       return '<b>'+esc(o.title)+'</b><span><span class="fee-old">'+esc(o.x.oldFee)+'</span> → <span class="fee-new">'+esc(o.x.newFee)+'</span></span>';
     }
     var x=o.x, fields=(x.fields||[]);
-    var summary=fields.map(function(k){return '<span class="chg-field">'+esc(k)+'</span>';}).join("");
-    // 悬停提示：每个变更字段的新旧片段，纯文本可读
-    var tip=fields.map(function(k){
-      var ov=(x.old||{})[k]||"—", nv=(x.new||{})[k]||"—";
-      return k+"：\n旧 "+ov+"\n新 "+nv;
-    }).join("\n\n");
-    return '<b>'+esc(o.title)+'</b><span class="chg-desc" title="'+esc(tip)+'">'+summary+'</span>';
+    var rows=fields.map(function(f){
+      return '<tr><td class="ct-k">'+esc(f)+'</td>'+
+             '<td class="ct-old">'+esc((x.old||{})[f]||"—")+'</td>'+
+             '<td class="ct-new">'+esc((x.new||{})[f]||"—")+'</td></tr>';
+    }).join("") || '<tr><td class="ct-k" colspan="3">（无字段详情）</td></tr>';
+    // 与变动记录页一致：点击整行展开「字段/变更前/变更后」三列表格，长文本完整折行
+    return {cls:"desc-one",html:
+      '<div class="cm-head"><b>'+esc(o.title)+'</b>'+
+        '<span class="cm-sum">'+fields.length+' 项变更</span>'+
+        '<em class="cm-fee"></em></div>'+
+      '<table class="cm-table"><thead><tr>'+
+        '<th>字段</th><th>变更前</th><th>变更后</th></tr></thead>'+
+      '<tbody>'+rows+'</tbody></table>'};
   });
   fillChangeList("listRemove",lists.removed||[],function(x){return '<b>'+esc(x.title)+'</b><span>'+esc(x.fee||"")+'</span>';});
   // 停售两类：一行「套餐名 + 资费」，详情（分类变化）收进隐藏层
@@ -492,8 +498,12 @@ function ackChanges(){
 }
 function fillChangeList(id,arr,fn,liCls){
   var el=$(id);
-  var tag=liCls?'<li class="'+liCls+'">':'<li>';
-  el.innerHTML=arr.length?arr.map(function(x){return tag+fn(x)+"</li>";}).join(""):"<li style='color:var(--txt-mute)'>无</li>";
+  // fn 可返回字符串，或 {cls, html} 以便逐条指定 li 的 class（横幅变更列混排价格/描述两类）
+  el.innerHTML=arr.length?arr.map(function(x){
+    var r=fn(x), obj=(r&&typeof r==="object"&&"html" in r)?r:null;
+    var cls=obj?(obj.cls||""):(liCls||"");
+    return '<li'+(cls?' class="'+cls+'"':'')+'>'+(obj?r.html:r)+'</li>';
+  }).join(""):"<li style='color:var(--txt-mute)'>无</li>";
 }
 
 /* ---------- 变动记录页：展示近 30 天完整历史（不做未读过滤） ---------- */
@@ -684,7 +694,15 @@ $("bannerHead").addEventListener("click",function(e){
   var banner=$("changeBanner");
   if(banner){
     banner.addEventListener("click",function(e){
-      var li=e.target.closest?e.target.closest(".stop-one"):null;
+      var t=e.target;
+      // 变更对比条目：点击整行 toggle .open，表格由 CSS 展开（同变动记录页）
+      if(t.closest && t.closest(".desc-one")){
+        var dl=t.closest(".desc-one");
+        dl.classList.toggle("open");
+        e.stopPropagation();
+        return;
+      }
+      var li=t.closest?t.closest(".stop-one"):null;
       if(!li) return;
       var d=li.querySelector(".so-detail"); if(!d) return;
       var opening=d.hidden;

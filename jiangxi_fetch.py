@@ -290,10 +290,10 @@ _CLIP_NUM_KEYS = {"commonData": "流量", "minute": "语音", "sms": "短信"}
 
 
 def _desc_text_clips(it):
-    """存原文裁剪片段（每字段最多 80 字），变更时展示「旧 → 新」。"""
+    """存原文片段用于变更时展示「旧 → 新」；上限 2000 字仅作防异常兜底，正常全文保留。"""
     d = it.get("detail") or {}
     clips = {}
-    def _clip(v, n=80):
+    def _clip(v, n=2000):
         s = re.sub(r"\s+", " ", str(v or "")).strip()
         return s[:n]
     for k, label in _CLIP_KEYS.items():

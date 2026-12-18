@@ -64,6 +64,7 @@ HISTORY_MAX_RECORDS = 120  # 变动历史最多条数（防止文件过大）
 HISTORY_DETAIL_LIMIT = 100000  # 每条历史里各类变动明细上限：设得足够大=全量保留，保证明细条数与 summary 计数一致（前端「变动记录」页可看全）
 CONVERGE_MAX_NEW = 2    # 单轮新增 ≤ 此值视为「低产出」（尾部长尾，继续跑也捞不到几条）
 CONVERGE_ROUNDS = 2     # 连续 N 轮低产出即提前收敛，跳过后续空转轮次
+MAX_FAILED_SEGMENTS = 5  # 费用段扫描允许跳过的超时子段数；超过则判定接口异常主动失败，避免写出「假下架」数据
 
 FEE_SEGMENTS = [(0, 30), (30, 60), (60, 100), (100, 150), (150, 200),
                 (200, 300), (300, 500), (500, 999999)]
@@ -340,8 +341,16 @@ def find_jiangxi(fetcher):
 
 
 def sweep_fee_segments(fetcher, prov, city, attr, name, seen, max_depth):
+    failed = [0]
+
     def collect(lo, hi, depth):
-        lst = fetcher.query(prov, city, attr, name=name, lo=lo, hi=hi)
+        # 单个子段超时重试耗尽不应让整轮抓取崩溃：降级为跳过该段
+        try:
+            lst = fetcher.query(prov, city, attr, name=name, lo=lo, hi=hi)
+        except Exception as e:  # noqa: BLE001
+            failed[0] += 1
+            print(f"    费用段 [{lo},{hi}] 查询失败({e})，跳过该段", flush=True)
+            return 0
         added = 0
         for x in lst:
             k = x.get("id")
@@ -354,7 +363,14 @@ def sweep_fee_segments(fetcher, prov, city, attr, name, seen, max_depth):
             collect(mid + 1, hi, depth + 1)
         return added
 
-    return sum(collect(lo, hi, 0) for lo, hi in FEE_SEGMENTS)
+    total = sum(collect(lo, hi, 0) for lo, hi in FEE_SEGMENTS)
+    if failed[0]:
+        print(f"  费用段扫描: {failed[0]} 个子段超时被跳过", flush=True)
+    # 大面积超时说明接口异常，此时若继续会少收大量业务并误报「下架」，主动失败更安全
+    if failed[0] > MAX_FAILED_SEGMENTS:
+        raise RuntimeError(
+            f"费用段扫描超时子段过多({failed[0]}>{MAX_FAILED_SEGMENTS})，疑似接口异常，本次不写数据")
+    return total
 
 
 def fetch_char(fetcher, prov, city, attr, ch, max_depth):
@@ -366,7 +382,11 @@ def fetch_char(fetcher, prov, city, attr, ch, max_depth):
             out[k] = _norm(x)
     if len(lst) >= PAGE_SIZE:
         sub_seen = {}
-        sweep_fee_segments(fetcher, prov, city, attr, ch, sub_seen, max_depth)
+        try:
+            sweep_fee_segments(fetcher, prov, city, attr, ch, sub_seen, max_depth)
+        except Exception as e:  # noqa: BLE001
+            # 保留该关键词已取到的结果，不因细分扫描失败让整个关键词作废
+            print(f"    关键词'{ch}'费用段扫描失败({e})，保留已取结果", flush=True)
         out.update(sub_seen)
     return out
 

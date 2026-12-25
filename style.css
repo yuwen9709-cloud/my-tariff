@@ -172,13 +172,19 @@ body{
 .desc-one .cm-head b{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .desc-one .cm-sum{margin-left:auto}
 
-/* 变更详情弹窗：整屏遮罩居中，卡片里只有一张表；点空白处关闭 */
+/* 变更详情弹窗：整屏遮罩；桌面贴点击条目绝对定位，窄屏回退 flex 居中；点空白处关闭 */
 .cd-mask{position:fixed;inset:0;z-index:120;display:flex;align-items:center;justify-content:center;
   padding:18px;background:rgba(35,42,61,.34);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
-.cd-card{width:min(720px,100%);max-height:80vh;overflow:auto;border-radius:18px;padding:8px;
+.cd-card{position:absolute;width:min(480px,100%);max-height:80vh;overflow:auto;border-radius:18px;padding:10px;
   background:rgba(255,255,255,.94);border:1px solid rgba(255,255,255,.95);
   box-shadow:0 26px 70px rgba(35,42,61,.32);scrollbar-width:thin}
 .cd-card .cm-table{display:table}
+/* 视口太小、四向都放不下时回退 flex 居中（取消锚定定位） */
+.cd-card.cd-centered{position:relative;left:auto!important;top:auto!important}
+/* 资费信息条：表格上方一行，显示该业务当前价格 */
+.cd-price{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--txt-mute);
+  padding:2px 4px 8px;margin-bottom:6px;border-bottom:1px solid var(--stroke)}
+.cd-price b{color:var(--txt);font-size:13px;font-weight:700}
 
 /* 视图切换 Tab */
 .view-tabs{display:flex;gap:4px;margin-bottom:18px;border-bottom:1px solid var(--stroke)}
@@ -447,6 +453,8 @@ select option{background:#fff;color:var(--txt)}
   .banner-head{gap:10px;padding:13px 14px}
   .cp-overview{grid-template-columns:repeat(3,1fr);gap:9px}
   .cp-search{margin-left:0;width:100%}
+  /* 变更详情弹窗：窄屏回退居中（取消锚定定位，交回 .cd-mask 的 flex 居中） */
+  .cd-card{position:relative;left:auto!important;top:auto!important;width:100%;max-height:76vh}
   /* 描述变更：窄屏收起态紧凑，展开表格列宽/字号收紧 */
   .cp-mod{gap:4px 8px}
   .cm-head{gap:6px}

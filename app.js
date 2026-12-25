@@ -503,12 +503,14 @@ function showBanner(s,lists,latest,count,total){
              '<td class="ct-old">'+esc((x.old||{})[f]||"—")+'</td>'+
              '<td class="ct-new">'+esc((x.new||{})[f]||"—")+'</td></tr>';
     }).join("") || '<tr><td class="ct-k" colspan="3">（无字段详情）</td></tr>';
-    // 表格只作为数据载体放进 template，点击整行时弹出「仅三列表格」的详情弹窗
+    // 资费信息条 + 三列表格作为数据载体放进 template，点击整行时弹出详情弹窗
     return {cls:"desc-one",html:
       '<div class="cm-head"><b>'+esc(o.title)+'</b>'+
         '<span class="cm-sum">'+fields.length+' 项变更</span>'+
         '<em class="cm-fee"></em></div>'+
-      '<template class="cd-tpl"><table class="cm-table"><thead><tr>'+
+      '<template class="cd-tpl">'+
+        '<div class="cd-price"><span>资费</span><b>'+esc(x.fee||"—")+'</b></div>'+
+        '<table class="cm-table"><thead><tr>'+
         '<th>字段</th><th>变更前</th><th>变更后</th></tr></thead>'+
       '<tbody>'+rows+'</tbody></table></template>'};
   });
@@ -717,21 +719,54 @@ function resetBtn(btn){
   var lb=$("refreshBtn .btn-label"); if(lb) lb.textContent="刷新数据";
 }
 
-/* 变更详情弹窗：只放一张三列表格，点击空白处（遮罩）关闭 */
-function openChangeDetail(html){
+/* 变更详情弹窗：资费信息条 + 三列表格；桌面贴点击条目弹出，窄屏回退居中；点空白处关闭 */
+var CD_ANCHOR_BREAKPOINT=760;   // ≤ 此宽度回退居中（与 style.css 媒体查询断点一致）
+var cdAnchor=null;
+function centerChangeDetail(){
+  var card=$("cdCard");
+  card.classList.add("cd-centered");            // 交回 CSS 的 flex 居中
+  card.style.left=""; card.style.top="";
+}
+function placeChangeDetail(anchor){
+  var card=$("cdCard");
+  if(!anchor || window.innerWidth<=CD_ANCHOR_BREAKPOINT){ centerChangeDetail(); return; }
+  var r=anchor.getBoundingClientRect();
+  var cw=card.offsetWidth, ch=card.offsetHeight;
+  var vw=window.innerWidth, vh=window.innerHeight;
+  // 四个方向的可放置性：某轴两侧都放不下时，钳制会盖住点击条目，直接回退居中更合理
+  var fitR=r.left+cw<=vw-8, fitL=r.right-cw>=8;
+  var fitB=r.bottom+8+ch<=vh-8, fitA=r.top-8-ch>=8;
+  if(!(fitR||fitL) || !(fitB||fitA)){ centerChangeDetail(); return; }
+  card.classList.remove("cd-centered");
+  var left=r.left, top=r.bottom+8;
+  if(!fitR) left=r.right-cw;                    // 右侧放不下 → 右对齐翻转
+  if(!fitB) top=r.top-ch-8;                    // 下方放不下 → 翻到上方
+  left=Math.max(8,Math.min(left,vw-cw-8));
+  top=Math.max(8,Math.min(top,vh-ch-8));
+  card.style.left=left+"px"; card.style.top=top+"px";
+}
+function openChangeDetail(html,anchor){
   var m=$("cdMask"); if(!m) return;
   $("cdCard").innerHTML=html;
   m.hidden=false;
   document.body.style.overflow="hidden";
+  cdAnchor=anchor||null;
+  placeChangeDetail(cdAnchor);
 }
 function closeChangeDetail(){
   var m=$("cdMask"); if(!m) return;
   m.hidden=true;
   $("cdCard").innerHTML="";
+  $("cdCard").style.left=""; $("cdCard").style.top="";
+  $("cdCard").classList.remove("cd-centered");
+  cdAnchor=null;
   document.body.style.overflow="";
 }
 $("cdMask").addEventListener("click",function(e){
   if(e.target===$("cdMask")) closeChangeDetail();   // 只点空白处关闭，点表格内部不关
+});
+window.addEventListener("resize",function(){
+  if(!$("cdMask").hidden && cdAnchor) placeChangeDetail(cdAnchor);
 });
 
 /* ---------- 事件绑定 ---------- */
@@ -751,11 +786,11 @@ $("bannerHead").addEventListener("click",function(e){
   if(banner){
     banner.addEventListener("click",function(e){
       var t=e.target;
-      // 变更对比条目：点击整行弹出「仅三列表格」的详情弹窗
+      // 变更对比条目：点击整行弹出「资费 + 三列表格」的详情弹窗（贴点击处）
       if(t.closest && t.closest(".desc-one")){
         var dl=t.closest(".desc-one");
         var tpl=dl.querySelector(".cd-tpl");
-        if(tpl) openChangeDetail(tpl.innerHTML);
+        if(tpl) openChangeDetail(tpl.innerHTML,dl);
         e.stopPropagation();
         return;
       }

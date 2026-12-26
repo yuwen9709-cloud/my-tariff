@@ -27,6 +27,18 @@ function $(id){ return document.getElementById(id); }
 function fmt(n){ return (n==null?0:Number(n)).toLocaleString("zh-CN"); }
 function esc(s){ return String(s==null?"":s).replace(/[&<>"]/g,function(c){
   return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]; }); }
+/* 数据层时间统一按 UTC 字符串存放（含排序、未读、30 天过滤），仅显示层换算为北京时间。
+   用 Date.UTC 构造，结果与访问者本机时区无关。 */
+function bjTime(s){
+  if(!s) return "—";
+  var m=/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?/.exec(String(s));
+  if(!m) return String(s);
+  var d=new Date(Date.UTC(+m[1],+m[2]-1,+m[3],+m[4],+m[5],+(m[6]||0)));
+  d.setTime(d.getTime()+8*3600*1000);
+  function p(n){ return (n<10?"0":"")+n; }
+  return d.getUTCFullYear()+"-"+p(d.getUTCMonth()+1)+"-"+p(d.getUTCDate())+
+         " "+p(d.getUTCHours())+":"+p(d.getUTCMinutes())+(m[6]?":"+p(d.getUTCSeconds()):"");
+}
 
 var toastTimer=null;
 function toast(msg,type,ms){
@@ -60,7 +72,7 @@ function trySources(file, bust, srcs, idx, lastErr){
 function boot(){
   loadJson("latest.json",true).then(function(l){
     LATEST=l;
-    $("updateTime").textContent="数据更新 "+(l.updated||"—");
+    $("updateTime").textContent="数据更新 "+bjTime(l.updated);
     renderStats(l);
     return loadJson("jiangxi.json");
   }).then(function(d){
@@ -571,7 +583,7 @@ function renderChangesPage(){
     ov.appendChild(d);
   });
   $("cpOverview").innerHTML=""; $("cpOverview").appendChild(ov);
-  $("cpUpdated").textContent = HISTORY.length ? ("最近更新 "+HISTORY[0].updated) : "暂无记录";
+  $("cpUpdated").textContent = HISTORY.length ? ("最近更新 "+bjTime(HISTORY[0].updated)) : "暂无记录";
   renderCpTimeline();
 }
 var CP_PAGE_SIZE=30;   // 每组默认展示条数，其余折叠
@@ -619,7 +631,7 @@ function renderCpTimeline(){
       groups+='<div class="cp-group"><div class="cp-g-head"><span class="cp-tag '+meta.cls+'">'+meta.label+'</span><span>'+arr.length+' 条</span></div>'+
               '<ul>'+headHtml+'</ul>'+restHtml+moreHtml+'</div>';
     });
-    if(groups) html+='<div class="cp-day"><div class="cp-day-h"><span>'+esc(rec.updated||"—")+'</span></div>'+groups+'</div>';
+    if(groups) html+='<div class="cp-day"><div class="cp-day-h"><span>'+esc(bjTime(rec.updated))+'</span></div>'+groups+'</div>';
   });
   box.innerHTML = html || '<div class="cp-empty">没有匹配的变动记录</div>';
 }
@@ -693,7 +705,7 @@ function pollForUpdate(before,btn){
         // 抓取完成，重新加载数据
         Promise.all([loadJson("jiangxi.json",true),loadJson("changes.json",true),loadJson("changes_history.json",true)]).then(function(res){
           ALL=res[0].items||[]; LATEST=l; cache["changes.json"]=res[1]; cache["changes_history.json"]=res[2];
-          $("updateTime").textContent="数据更新 "+(l.updated||"—");
+          $("updateTime").textContent="数据更新 "+bjTime(l.updated);
           renderStats(l); applyFilter(); renderChange(); resetBtn(btn);
           var s=(l.changes)||{};
           toast("✓ 抓取完成！新增 "+fmt(s.added)+" / 改价 "+fmt(s.changed)+" / 下架 "+fmt(s.removed)+

@@ -2,11 +2,12 @@ name: 抓取江西资费
 
 # 触发方式：
 #  1. workflow_dispatch：前端「抓取最新数据」按钮通过 GitHub API 触发
-#  2. schedule：每天北京时间 09:37 / 21:37 自动抓取
+#  2. schedule：每天北京时间约 07:00 / 19:00 开始抓取
+#     （UTC 22:15 / 10:15 触发 = 北京 06:15 / 18:15，GitHub 排队约 45 分钟）
 on:
   workflow_dispatch:
   schedule:
-    - cron: "37 1,13 * * *"
+    - cron: "15 22,10 * * *"
 
 jobs:
   fetch:

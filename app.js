@@ -40,6 +40,61 @@ function bjTime(s){
          " "+p(d.getUTCHours())+":"+p(d.getUTCMinutes())+(m[6]?":"+p(d.getUTCSeconds()):"");
 }
 
+/* ---------- 收藏（localStorage，仅本地） ----------
+   只存 id -> {t:收藏时间, n:标题, f:资费}；标题/资费仅用于业务下架后仍能显示名称，
+   业务状态一律以 jiangxi.json 最新数据为准，不缓存整条记录。 */
+var FAV_KEY="tf_favorites";
+function favLoad(){
+  try{
+    var o=JSON.parse(localStorage.getItem(FAV_KEY)||"{}");
+    return (o&&typeof o==="object"&&!Array.isArray(o))?o:{};
+  }catch(e){ return {}; }
+}
+function favSave(o){
+  try{ localStorage.setItem(FAV_KEY,JSON.stringify(o)); return true; }
+  catch(e){ toast("浏览器禁止保存收藏","err"); return false; }
+}
+function favHas(id){ return Object.prototype.hasOwnProperty.call(favLoad(),String(id)); }
+function toggleFav(id){
+  id=String(id);
+  var o=favLoad(), on=false;
+  if(o[id]) delete o[id];
+  else{
+    var it=ALL.find(function(a){return String(a.id)===id;});
+    o[id]={t:Date.now(), n:it?(it.title||""):"", f:it?(it.fee||""):""};
+    on=true;
+  }
+  favSave(o);
+  return on;
+}
+// 变动历史里出现过的 id（六类明细，历史保留 30 天）
+function favChangedMap(){
+  var m={};
+  (HISTORY||[]).forEach(function(r){
+    ALL_KINDS.forEach(function(k){
+      (r[k]||[]).forEach(function(x){ if(x&&x.id) m[String(x.id)]=1; });
+    });
+  });
+  return m;
+}
+function updateFavTab(){
+  var n=Object.keys(favLoad()).length, em=$("favTabCount");
+  if(!em) return;
+  em.textContent=fmt(n);
+  em.hidden=!n;
+}
+// 全量同步页面上的星标 / 详情按钮（列表、收藏页、弹窗可能同时存在）
+function syncAllFav(){
+  var favs=favLoad();
+  Array.prototype.forEach.call(document.querySelectorAll(".fav-btn,.fav-action"),function(b){
+    var on=Object.prototype.hasOwnProperty.call(favs,String(b.getAttribute("data-fav")));
+    var act=b.classList.contains("fav-action");
+    b.classList.toggle("on",on);
+    b.textContent=act?(on?"★ 已收藏":"☆ 收藏"):(on?"★":"☆");
+    if(!act) b.title=on?"取消收藏":"收藏";
+  });
+}
+
 var toastTimer=null;
 function toast(msg,type,ms){
   var t=$("toastBox"); t.className="show "+(type||""); t.textContent=msg;
@@ -80,6 +135,7 @@ function boot(){
     initFilters();
     applyFilter();
     renderChange();
+    updateFavTab();
   }).catch(function(e){
     $("loadingBox").innerHTML='<div style="color:var(--red)">数据加载失败：'+esc(e.message)+
       '<br><small style="color:var(--txt-mute)">请确认 data 文件夹已上传，或稍后重试</small></div>';
@@ -266,45 +322,65 @@ function renderCards(){
   var grid=$("cardGrid");
   if(!total){ grid.innerHTML='<div class="empty glass">没有符合条件的资费，试试调整筛选条件</div>'; return; }
   var start=(PAGE-1)*PAGE_SIZE, slice=VIEW.slice(start,start+PAGE_SIZE);
-  grid.innerHTML=slice.map(function(x){
-    var isZero=x.feeNum===0;
-    var feeTxt=(x.fee&&String(x.fee).trim())?x.fee:(isZero?"0元":"—");
-    var nameTags="";
-    if(isNew(x.firstSeen)) nameTags+='<span class="tag new">NEW</span>';
-    if(isZero) nameTags+='<span class="tag zero">0元</span>';
-    var d=x.detail||{};
-    var scope=String(d.useScope||"").replace(/\s+/g," ").trim();
-    // 摘要服务内容：跟在胶囊后面的一行描述
-    var svc=String(d.serviceContent||"").replace(/\s+/g," ").trim();
-    // 方案A：一二级分类合并为一个胶囊，中间「·」分隔
-    var cat="";
-    if(x.firstLevel && x.secondLevel) cat=x.firstLevel+" · "+x.secondLevel;
-    else cat=x.firstLevel||x.secondLevel||"";
-    // 属性胶囊：分类（合并） + 流量/语音/短信；数值为 0 的不显示
-    var pills="";
-    if(cat) pills+='<span class="pill l1">'+esc(cat)+'</span>';
-    if(d.commonData && !isZeroVal(d.commonData)) pills+='<span class="pill attr">流量 '+esc(String(d.commonData).trim()+(d.dataUnit||""))+'</span>';
-    if(d.minute && !isZeroVal(d.minute)) pills+='<span class="pill attr">语音 '+esc(d.minute)+'</span>';
-    if(d.sms && !isZeroVal(d.sms)) pills+='<span class="pill attr">短信 '+esc(d.sms)+'</span>';
-    var head=(nameTags||"")+esc(x.title||"未命名业务");
-    return '<div class="tariff-row" data-id="'+esc(x.id)+'">'+
-      '<div class="tr-head">'+
-        '<div class="tr-head-title">'+head+'</div>'+
-        '<div class="tr-head-right"><span class="tr-fee'+(isZero?" zero":"")+'">'+esc(feeTxt)+'</span>'+
-        '<span class="tr-go">›</span></div>'+
+  grid.innerHTML=slice.map(function(x){ return tariffRowHtml(x); }).join("");
+  bindRowEvents(grid);
+}
+
+// 三段式行统一生成：列表页直接调用，收藏页通过 o 传入额外胶囊/日期/灰态
+function tariffRowHtml(x,o){
+  o=o||{};
+  var isZero=x.feeNum===0;
+  var feeTxt=(x.fee&&String(x.fee).trim())?x.fee:(isZero?"0元":"—");
+  var nameTags="";
+  if(isNew(x.firstSeen)) nameTags+='<span class="tag new">NEW</span>';
+  if(isZero) nameTags+='<span class="tag zero">0元</span>';
+  var d=x.detail||{};
+  var scope=String(d.useScope||"").replace(/\s+/g," ").trim();
+  // 摘要服务内容：跟在胶囊后面的一行描述
+  var svc=String(d.serviceContent||"").replace(/\s+/g," ").trim();
+  // 方案A：一二级分类合并为一个胶囊，中间「·」分隔
+  var cat="";
+  if(x.firstLevel && x.secondLevel) cat=x.firstLevel+" · "+x.secondLevel;
+  else cat=x.firstLevel||x.secondLevel||"";
+  // 属性胶囊：分类（合并） + 流量/语音/短信；数值为 0 的不显示
+  var pills=o.extraPills||"";
+  if(cat) pills+='<span class="pill l1">'+esc(cat)+'</span>';
+  if(d.commonData && !isZeroVal(d.commonData)) pills+='<span class="pill attr">流量 '+esc(String(d.commonData).trim()+(d.dataUnit||""))+'</span>';
+  if(d.minute && !isZeroVal(d.minute)) pills+='<span class="pill attr">语音 '+esc(d.minute)+'</span>';
+  if(d.sms && !isZeroVal(d.sms)) pills+='<span class="pill attr">短信 '+esc(d.sms)+'</span>';
+  var head=(nameTags||"")+esc(x.title||"未命名业务");
+  var fav=favHas(x.id);
+  return '<div class="tariff-row'+(o.dim?" is-off":"")+'" data-id="'+esc(x.id)+'">'+
+    '<div class="tr-head">'+
+      '<div class="tr-head-title">'+head+'</div>'+
+      '<div class="tr-head-right"><span class="tr-fee'+(isZero?" zero":"")+'">'+esc(feeTxt)+'</span>'+
+      '<button class="fav-btn'+(fav?" on":"")+'" data-fav="'+esc(x.id)+'" title="'+(fav?"取消收藏":"收藏")+'">'+(fav?"★":"☆")+'</button>'+
+      '<span class="tr-go">›</span></div>'+
+    '</div>'+
+    '<div class="tr-body">'+
+      '<div class="tr-body-main">'+
+        '<div class="tr-pills">'+(pills||'<span class="pill">基础业务</span>')+'</div>'+
+        (svc?'<span class="tr-desc" title="'+esc(svc)+'">'+esc(svc)+'</span>':'')+
       '</div>'+
-      '<div class="tr-body">'+
-        '<div class="tr-body-main">'+
-          '<div class="tr-pills">'+(pills||'<span class="pill">基础业务</span>')+'</div>'+
-          (svc?'<span class="tr-desc" title="'+esc(svc)+'">'+esc(svc)+'</span>':'')+
-        '</div>'+
-        '<div class="tr-date">上架 '+(x.firstSeen||"—")+'</div>'+
-      '</div>'+
-      (scope?'<div class="tr-foot" title="'+esc(scope)+'"><span class="foot-label">使用范围</span>'+esc(scope)+'</div>':'')+
-      '</div>';
-  }).join("");
+      '<div class="tr-date">'+(o.dateLabel||("上架 "+(x.firstSeen||"—")))+'</div>'+
+    '</div>'+
+    (scope?'<div class="tr-foot" title="'+esc(scope)+'"><span class="foot-label">使用范围</span>'+esc(scope)+'</div>':'')+
+    '</div>';
+}
+// 行点击开详情；星标点击只切收藏，必须阻止冒泡
+function bindRowEvents(grid){
   Array.prototype.forEach.call(grid.querySelectorAll(".tariff-row"),function(el){
     el.addEventListener("click",function(){ openModal(el.getAttribute("data-id")); });
+  });
+  Array.prototype.forEach.call(grid.querySelectorAll(".fav-btn"),function(b){
+    b.addEventListener("click",function(e){
+      e.stopPropagation(); e.preventDefault();
+      var id=b.getAttribute("data-fav");
+      var on=toggleFav(id);
+      syncAllFav(); updateFavTab();
+      if(!$("viewFav").hidden) renderFavView();
+      toast(on?"已加入收藏":"已取消收藏","ok",1800);
+    });
   });
 }
 
@@ -335,11 +411,14 @@ function isEmptyDetail(v){
   return false;
 }
 function openModal(id){
-  var x=ALL.find(function(a){return String(a.id)===String(id);}); if(!x) return;
+  var x=ALL.find(function(a){return String(a.id)===String(id);});
+  if(!x){ toast("该业务已从最新数据中移除，仅保留收藏记录","err"); return; }
   $("modalTitle").textContent=x.title||"业务详情";
+  var fav=favHas(id);
   $("modalMeta").innerHTML='<span class="tag">'+(x.firstLevel||"—")+'</span>'+
     (x.secondLevel?'<span class="tag">'+esc(x.secondLevel)+'</span>':'')+
-    '<span class="tag l1">'+(x.fee&&String(x.fee).trim()?esc(x.fee):"—")+'</span>';
+    '<span class="tag l1">'+(x.fee&&String(x.fee).trim()?esc(x.fee):"—")+'</span>'+
+    '<button class="fav-action'+(fav?" on":"")+'" data-fav="'+esc(id)+'">'+(fav?"★ 已收藏":"☆ 收藏")+'</button>';
   var d=x.detail||{}, quick=[], longs=[];
   Object.keys(FIELD_LABELS).forEach(function(k){
     if(SKIP_FIELDS.indexOf(k)>=0) return;   // 跳过标题/分类代码等重复字段
@@ -374,6 +453,56 @@ function openModal(id){
   html+='<div class="dm-foot"><span>上架 '+(x.firstSeen||"—")+' · 首次发现</span><span>点按空白处关闭</span></div>';
   $("modalBody").innerHTML=html;
   $("modalMask").hidden=false;
+}
+
+/* ---------- 我的收藏视图 ---------- */
+function favDateLabel(t){
+  var d=new Date(t);
+  if(isNaN(d)) return "收藏 —";
+  function p(n){ return (n<10?"0":"")+n; }
+  return "收藏 "+p(d.getMonth()+1)+"-"+p(d.getDate());
+}
+function renderFavView(){
+  var grid=$("favGrid"), favs=favLoad(), ids=Object.keys(favs);
+  var sort=$("favSort").value||"time";
+  var byId={};
+  ALL.forEach(function(x){ byId[String(x.id)]=x; });
+  var chg=favChangedMap();
+  var items=ids.map(function(id){
+    var meta=favs[id]||{}, x=byId[id], missing=!x;
+    if(!x) x={id:id,title:meta.n||"已下架业务",fee:meta.f||"",feeNum:null,
+              firstSeen:"",firstLevel:"",secondLevel:"",detail:{}};
+    return {x:x,meta:meta,missing:missing};
+  });
+  items.sort(function(a,b){
+    if(sort==="title") return (a.x.title||"").localeCompare(b.x.title||"","zh-CN");
+    if(sort==="feeAsc") return (a.x.feeNum==null?1e9:a.x.feeNum)-(b.x.feeNum==null?1e9:b.x.feeNum);
+    if(sort==="feeDesc") return (b.x.feeNum==null?-1:b.x.feeNum)-(a.x.feeNum==null?-1:a.x.feeNum);
+    return (b.meta.t||0)-(a.meta.t||0);
+  });
+  $("favCount").textContent="共 "+fmt(items.length)+" 个业务"+(sort==="time"?" · 按收藏时间排序":"");
+  var chgCount=items.filter(function(o){ return chg[String(o.x.id)]; }).length;
+  var alert=$("favAlert");
+  if(chgCount){ alert.hidden=false; alert.textContent="★ 你收藏的 "+chgCount+" 个业务近 30 天有变动"; }
+  else alert.hidden=true;
+  if(!items.length){
+    grid.innerHTML='<div class="fav-empty"><div class="fe-ico">☆</div><b>还没有收藏任何业务</b>'+
+      '<p>在资费列表或业务详情里点击 ☆，就能把常看的业务收进这里</p>'+
+      '<button type="button" id="favGoList">去逛资费列表</button></div>';
+    $("favGoList").addEventListener("click",function(){
+      var t=document.querySelector('#viewTabs .vt-item[data-view="list"]');
+      if(t) t.click();
+    });
+    return;
+  }
+  grid.innerHTML=items.map(function(o){
+    var x=o.x, id=String(x.id), extra="", dim=false;
+    if(chg[id]) extra+='<span class="pill chg">近期有变动</span>';
+    if(o.missing){ extra+='<span class="pill off">已下架</span>'; dim=true; }
+    else if((x.firstLevel||"").indexOf("停售")>=0){ extra+='<span class="pill off">已停售</span>'; dim=true; }
+    return tariffRowHtml(x,{extraPills:extra,dim:dim,dateLabel:favDateLabel(o.meta.t)});
+  }).join("");
+  bindRowEvents(grid);
 }
 
 /* ---------- 变动横幅：按「上次查看时间」聚合未读变动（停售类已合并进单横幅） ---------- */
@@ -426,7 +555,13 @@ function renderChange(){
       renderFromSingle(cache["changes.json"]);
     }
     renderChangesPage();
-  }).catch(function(){ renderFromSingle(cache["changes.json"]); renderChangesPage(); });
+    updateFavTab();
+    if(!$("viewFav").hidden) renderFavView();
+  }).catch(function(){
+    renderFromSingle(cache["changes.json"]); renderChangesPage();
+    updateFavTab();
+    if(!$("viewFav").hidden) renderFavView();
+  });
 }
 
 // 按 seen 时间与判定条件聚合待提醒记录；首次访问取最近一条「符合条件」的记录
@@ -707,6 +842,7 @@ function pollForUpdate(before,btn){
           ALL=res[0].items||[]; LATEST=l; cache["changes.json"]=res[1]; cache["changes_history.json"]=res[2];
           $("updateTime").textContent="数据更新 "+bjTime(l.updated);
           renderStats(l); applyFilter(); renderChange(); resetBtn(btn);
+          updateFavTab(); if(!$("viewFav").hidden) renderFavView();
           var s=(l.changes)||{};
           toast("✓ 抓取完成！新增 "+fmt(s.added)+" / 改价 "+fmt(s.changed)+" / 下架 "+fmt(s.removed)+
                 " / 业务停售 "+fmt(s.toStop||0)+" / 恢复订购 "+fmt(s.fromStop||0),"ok",6000);
@@ -830,9 +966,35 @@ $("cpTimeline").addEventListener("click",function(e){
       var v=btn.getAttribute("data-view");
       $("viewList").hidden=(v!=="list");
       $("viewChanges").hidden=(v!=="changes");
+      $("viewFav").hidden=(v!=="fav");
+      if(v==="fav") renderFavView();
     });
   });
 })();
+// 收藏页：排序、清空（二次点击确认）、详情页收藏按钮
+$("favSort").addEventListener("change",renderFavView);
+var favClearArmed=false, favClearTimer=null;
+$("favClear").addEventListener("click",function(){
+  var b=this;
+  var reset=function(){ favClearArmed=false; b.textContent="清空"; b.classList.remove("armed"); };
+  if(!favClearArmed){
+    favClearArmed=true; b.textContent="再点一次确认"; b.classList.add("armed");
+    clearTimeout(favClearTimer);
+    favClearTimer=setTimeout(reset,3000);
+    return;
+  }
+  clearTimeout(favClearTimer); reset();
+  favSave({}); syncAllFav(); updateFavTab(); renderFavView();
+  toast("已清空收藏","ok");
+});
+$("modalMeta").addEventListener("click",function(e){
+  var b=e.target.closest?e.target.closest(".fav-action"):null;
+  if(!b) return;
+  var id=b.getAttribute("data-fav"), on=toggleFav(id);
+  syncAllFav(); updateFavTab();
+  if(!$("viewFav").hidden) renderFavView();
+  toast(on?"已加入收藏":"已取消收藏","ok",1800);
+});
 // 变动记录页：类型筛选
 (function(){
   var btns=document.querySelectorAll("#cpFilters .cpf");

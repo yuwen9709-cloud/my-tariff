@@ -506,7 +506,8 @@ function showBanner(s,lists,latest,count,total){
     // 资费信息条 + 三列表格作为数据载体放进 template，点击整行时弹出详情弹窗
     return {cls:"desc-one",html:
       '<div class="cm-head"><b>'+esc(o.title)+'</b>'+
-        '<span class="cm-sum">'+fields.length+' 项变更</span>'+
+        // 单项变更直接显示字段名，多项才显示数量
+        '<span class="cm-sum">'+(fields.length===1?esc(fields[0]):fields.length+' 项变更')+'</span>'+
         '<em class="cm-fee"></em></div>'+
       '<template class="cd-tpl">'+
         '<div class="cd-price"><span>资费</span><b>'+esc(x.fee||"—")+'</b></div>'+
@@ -515,19 +516,10 @@ function showBanner(s,lists,latest,count,total){
       '<tbody>'+rows+'</tbody></table></template>'};
   });
   fillChangeList("listRemove",lists.removed||[],function(x){return '<b>'+esc(x.title)+'</b><span>'+esc(x.fee||"")+'</span>';});
-  // 停售两类：一行「套餐名 + 资费」，详情（分类变化）收进隐藏层
-  // 桌面 hover 弹气泡、触屏点按展开，见文件末尾的交互绑定
-  function catRow(cls){
-    var clsName=cls==="in"?"cat-in":"cat-out";
-    return function(x){
-      var cat=esc(x.oldCat||"—")+' → '+esc(x.newCat||"—");
-      return '<div class="so-head"><b>'+esc(x.title)+'</b><em>'+esc(x.fee||"")+'</em></div>'+
-             '<div class="so-detail" hidden><span class="'+clsName+'">'+cat+'</span>'+
-             '<span class="so-fee">'+esc(x.fee||"")+'</span></div>';
-    };
-  }
-  fillChangeList("listToStop",lists.toStop||[],catRow("in"),"stop-one");
-  fillChangeList("listFromStop",lists.fromStop||[],catRow("out"),"stop-one");
+  // 停售两类：区域本身已表明分类变化，只静态展示「套餐名 + 资费」，不再展开
+  function catRow(x){ return '<b>'+esc(x.title)+'</b><span>'+esc(x.fee||"")+'</span>'; }
+  fillChangeList("listToStop",lists.toStop||[],catRow);
+  fillChangeList("listFromStop",lists.fromStop||[],catRow);
   // 记住本次横幅对应的最新时间，供「知道了」标记已读
   $("changeBanner").setAttribute("data-latest",latest);
 }
@@ -594,7 +586,7 @@ function renderCpTimeline(){
       var arr=(rec[k]||[]).filter(function(x){ return !q || String(x.title||"").toLowerCase().indexOf(q)>=0; });
       if(!arr.length) return;
       var meta=CP_META[k];
-      // 单行渲染：描述变更用一行「套餐名+资费」，详情收进 .so-detail（hover/点按展开 old→new）
+      // 描述变更：收起态一行摘要，点击整行展开「字段/变更前/变更后」三列表格
       function rowHtml(x){
         if(k==="modified"){
           var fs=x.fields||[], ov=x.old||{}, nv=x.new||{};
@@ -771,36 +763,25 @@ window.addEventListener("resize",function(){
 
 /* ---------- 事件绑定 ---------- */
 $("bannerAck").addEventListener("click",function(e){ e.stopPropagation(); ackChanges(); });
-$("bannerHead").addEventListener("click",function(e){
-  // 点停售条目本身不触发横幅展开/收起
-  if(e.target.closest && e.target.closest(".stop-one")) return;
+$("bannerHead").addEventListener("click",function(){
   var body=$("bannerBody");
   body.hidden=!body.hidden;
   $("bannerToggle").classList.toggle("open",!body.hidden);
 });
 
-/* 详情展开：横幅停售条目 + 变动记录页描述变更条目，统一「点击整行展开/收起」（无悬停气泡） */
+/* 详情展开：横幅变更条目弹窗 + 变动记录页描述变更条目点击展开（无悬停气泡） */
 (function(){
-  // 横幅：停售/恢复条目 —— 点击整行 toggle .so-detail
+  // 横幅：变更对比条目 —— 点击整行弹出「资费 + 三列表格」的详情弹窗（贴点击处）
   var banner=$("changeBanner");
   if(banner){
     banner.addEventListener("click",function(e){
       var t=e.target;
-      // 变更对比条目：点击整行弹出「资费 + 三列表格」的详情弹窗（贴点击处）
-      if(t.closest && t.closest(".desc-one")){
-        var dl=t.closest(".desc-one");
+      var dl=t.closest?t.closest(".desc-one"):null;
+      if(dl){
         var tpl=dl.querySelector(".cd-tpl");
         if(tpl) openChangeDetail(tpl.innerHTML,dl);
         e.stopPropagation();
-        return;
       }
-      var li=t.closest?t.closest(".stop-one"):null;
-      if(!li) return;
-      var d=li.querySelector(".so-detail"); if(!d) return;
-      var opening=d.hidden;
-      d.hidden=!opening;
-      li.classList.toggle("open",opening);
-      e.stopPropagation();             // 不触发横幅头部的整体展开/收起
     });
   }
   // 变动记录页：描述变更条目 —— 点击整行 toggle .open（详情由 CSS 控制展开为完整多行）

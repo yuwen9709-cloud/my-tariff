@@ -138,20 +138,7 @@ body{
 .dot-remove{background:var(--red)}
 .dot-in{background:var(--red)}
 .dot-out{background:var(--green)}
-/* 停售条目：一行「套餐名 + 资费」，详情桌面 hover 气泡 / 触屏点按展开 */
-.stop-one{display:block}
-.so-head{display:flex;justify-content:space-between;align-items:center;gap:6px}
-.so-head b{color:var(--txt);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
-.so-head em{font-style:normal;color:var(--txt-mute);font-size:11.5px;white-space:nowrap;flex-shrink:0}
-.so-detail{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:6px;padding:7px 9px;
-  border-radius:7px;background:rgba(124,92,214,.07);font-size:11px;line-height:1.6}
-.so-detail .cat-in{color:var(--red);font-weight:600}
-.so-detail .cat-out{color:var(--green);font-weight:600}
-.so-fee{color:var(--txt-dim)}
-/* 横幅停售条目：点击整行展开/收起详情，资费后加展开指示 */
-.stop-one{cursor:pointer}
-.so-head em::after{content:" ▾";color:var(--txt-mute)}
-.stop-one.open .so-head em::after{content:" ▴"}
+/* 停售/恢复条目已改为纯静态一行，复用下方 .change-col li 的普通列表样式 */
 /* 明细滚动条：默认隐藏，hover 才淡入（避免常驻占宽） */
 .change-col ul{list-style:none;max-height:220px;overflow:auto;scrollbar-width:thin;scrollbar-color:transparent transparent}
 .change-col ul::-webkit-scrollbar{width:6px;background:transparent}
